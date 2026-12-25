@@ -19,10 +19,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Install Android SDK & accept licenses
+      - name: Install Android SDK, Google Play Services & accept licenses
         run: |
           yes | sdkmanager --licenses || true
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" || true
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "extras;google;m2repository" "extras;android;m2repository" || true
 
       - name: Prepare debug keystore
         run: |
