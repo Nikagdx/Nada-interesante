@@ -59,7 +59,9 @@ import com.example.data.ProfileProgression
 import com.example.game.CharacterAnimState
 import com.example.game.EconomyCatalog
 import com.example.game.EmoteDefinition
+import com.example.game.MythicPerks
 import com.example.game.SkinCatalog
+import com.example.game.SkinRarity
 import com.example.render.CharacterShowcaseView
 import com.example.ui.theme.ArenaOutline
 import com.example.ui.theme.ArenaSurface
@@ -294,6 +296,36 @@ fun CharactersScreen(
                                 Text(previewSkin.ability.title, style = MaterialTheme.typography.labelMedium, color = Color(previewSkin.ability.colorHex), fontWeight = FontWeight.Black)
                             }
                             Text(previewSkin.ability.description, style = MaterialTheme.typography.bodySmall, color = MutedIce)
+                        }
+                    }
+
+                    if (previewSkin.isMythic) {
+                        val mythicColor = Color(SkinRarity.MITICA.colorHex)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = mythicColor.copy(alpha = 0.14f),
+                            border = BorderStroke(1.2.dp, mythicColor.copy(alpha = 0.85f)),
+                            modifier = Modifier.fillMaxWidth().testTag("mythic_perks_card")
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(
+                                    "BENEFICIOS MÍTICOS EXCLUSIVOS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = mythicColor,
+                                    fontWeight = FontWeight.Black
+                                )
+                                MythicPerks.perksSummary(previewSkin).forEach { perk ->
+                                    Text("• $perk", style = MaterialTheme.typography.labelSmall, color = IceText)
+                                }
+                                if (previewSkin.killEffectLabel.isNotBlank()) {
+                                    Text(
+                                        "Efecto eliminación: ${previewSkin.killEffectLabel}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TacticalAmber,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
 

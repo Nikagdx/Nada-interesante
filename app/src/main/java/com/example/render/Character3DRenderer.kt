@@ -356,13 +356,14 @@ class Character3DRenderer {
         // 1. Legs & Boots
         val pantsColor = when (skin.silhouette) {
             SilhouetteStyle.NEKO_GIRL, SilhouetteStyle.HIKARI -> Triple(0.95f, 0.94f, 0.98f)
+            SilhouetteStyle.ANGEL_DIVINE, SilhouetteStyle.GALAXY_MASTER -> Triple(0.92f, 0.94f, 0.99f)
             SilhouetteStyle.SHADOW_GIRL -> Triple(0.11f, 0.08f, 0.19f)
             SilhouetteStyle.KITSUNE, SilhouetteStyle.SOUL_REAPER -> Triple(0.09f, 0.09f, 0.13f)
             else -> Triple(0.10f, 0.10f, 0.15f)
         }
         val bootColor = when (skin.silhouette) {
             SilhouetteStyle.NEKO_GIRL, SilhouetteStyle.HIKARI -> Triple(0.96f, 0.96f, 1.0f)
-            SilhouetteStyle.IZUMI -> Triple(0.92f, 0.95f, 1.0f)
+            SilhouetteStyle.IZUMI, SilhouetteStyle.ANGEL_DIVINE, SilhouetteStyle.GALAXY_MASTER -> Triple(0.92f, 0.95f, 1.0f)
             else -> Triple(0.12f, 0.11f, 0.18f)
         }
         val showBareThighs = isCuteGirl
@@ -429,6 +430,16 @@ class Character3DRenderer {
             SilhouetteStyle.RAYO_STORM -> {
                 // Gold belt + hip chain accent
                 drawLocalBox(cubeMesh, 0f, 0.62f, -0.155f, torsoW * 1.05f, 0.07f, 0.05f, 0f, 0f, 0f, sR, sG, sB, sR * 0.5f, sG * 0.5f, sB * 0.5f)
+            }
+            SilhouetteStyle.VOID_EMPEROR, SilhouetteStyle.KING_CHAOS, SilhouetteStyle.ANGEL_DIVINE,
+            SilhouetteStyle.FROST_SPECTER, SilhouetteStyle.GALAXY_MASTER, SilhouetteStyle.DRAGON_TYRANT,
+            SilhouetteStyle.NEON_PRINCE -> {
+                // Mythic imperial coat tails with glowing edge trim
+                val sway = sin(phase) * 5f + (if (animState == CharacterAnimState.RUN) 18f else 7f)
+                drawLocalBox(cubeMesh, -0.20f, 0.45f, 0.14f, 0.23f, 0.46f, 0.07f, sway, 0f, -10f, pR, pG, pB)
+                drawLocalBox(cubeMesh, 0.20f, 0.45f, 0.14f, 0.23f, 0.46f, 0.07f, sway, 0f, 10f, pR, pG, pB)
+                drawLocalBox(cubeMesh, -0.20f, 0.24f, 0.16f, 0.24f, 0.05f, 0.08f, sway, 0f, -10f, sR, sG, sB, sR * 0.8f, sG * 0.8f, sB * 0.8f)
+                drawLocalBox(cubeMesh, 0.20f, 0.24f, 0.16f, 0.24f, 0.05f, 0.08f, sway, 0f, 10f, sR, sG, sB, sR * 0.8f, sG * 0.8f, sB * 0.8f)
             }
             else -> Unit
         }
@@ -738,6 +749,111 @@ class Character3DRenderer {
                 GLES20.glDepthMask(true)
                 drawLocalBox(cubeMesh, 0f, topHairY + 0.06f, 0f, headW * 1.08f, 0.12f, headD * 1.08f, 0f, 0f, 0f, sR, sG, sB, sR * 0.3f, sG * 0.6f, sB * 0.9f)
                 drawLocalBox(cubeMesh, 0f, topHairY + 0.02f, -headD * 0.64f, headW * 0.96f, 0.05f, 0.24f, 6f, 0f, 0f, aR, aG, aB, aR * 0.2f, aG * 0.4f, aB * 0.7f)
+            }
+            SilhouetteStyle.VOID_EMPEROR -> {
+                // Mythic violet energy wings + double imperial purple aura rings + floating void orbs
+                GLES20.glDepthMask(true)
+                drawLocalBox(diamondMesh, -0.42f, torsoY + 0.22f, torsoD * 0.62f, 0.40f, 0.62f, 0.05f, 10f, 20f, 28f + sin(phase) * 5f, sR, sG, sB, 1.15f, 0.45f, 1.45f)
+                drawLocalBox(diamondMesh, 0.42f, torsoY + 0.22f, torsoD * 0.62f, 0.40f, 0.62f, 0.05f, 10f, -20f, -28f - sin(phase) * 5f, sR, sG, sB, 1.15f, 0.45f, 1.45f)
+                GLES20.glDepthMask(false)
+                drawLocalBox(ringMesh, 0f, 0.66f, 0f, 0.80f, 1f, 0.80f, 8f, timeSec * 88f, 0f, sR, sG, sB, 1.1f, 0.45f, 1.45f, 0.66f)
+                for (i in 0..3) {
+                    val ang = timeSec * 2.4f + i * 1.57f
+                    drawLocalBox(diamondMesh, cos(ang) * 0.66f, 1.12f + sin(timeSec * 3.4f + i) * 0.22f, sin(ang) * 0.34f, 0.08f, 0.17f, 0.06f, 0f, ang * 57f, 14f, aR, aG, aB, 1.2f, 0.55f, 1.45f, 0.90f)
+                }
+            }
+            SilhouetteStyle.DEMON_SAMURAI -> {
+                // Fiery red devil horns + dorsal flame katana + crimson demon wings + flame aura
+                GLES20.glDepthMask(true)
+                drawLocalBox(diamondMesh, -0.17f, topHairY + 0.22f, -0.02f, 0.08f, 0.30f, 0.08f, -10f, 0f, 20f, sR, sG, sB, 1.4f, 0.25f, 0.25f)
+                drawLocalBox(diamondMesh, 0.17f, topHairY + 0.22f, -0.02f, 0.08f, 0.30f, 0.08f, -10f, 0f, -20f, sR, sG, sB, 1.4f, 0.25f, 0.25f)
+                drawLocalBox(cubeMesh, 0.04f, 1.12f, 0.22f, 0.07f, 1.26f, 0.04f, 0f, 0f, -34f, 0.14f, 0.05f, 0.08f, 1.4f, 0.22f, 0.18f)
+                drawLocalBox(diamondMesh, -0.40f, torsoY + 0.20f, torsoD * 0.64f, 0.36f, 0.58f, 0.05f, 10f, 20f, 24f + sin(phase) * 5f, sR, sG, sB, 1.35f, 0.28f, 0.22f)
+                drawLocalBox(diamondMesh, 0.40f, torsoY + 0.20f, torsoD * 0.64f, 0.36f, 0.58f, 0.05f, 10f, -20f, -24f - sin(phase) * 5f, sR, sG, sB, 1.35f, 0.28f, 0.22f)
+                GLES20.glDepthMask(false)
+                drawLocalBox(ringMesh, 0f, 0.62f, 0f, 0.78f, 1f, 0.78f, 6f, -timeSec * 82f, 0f, sR, sG, sB, 1.45f, 0.30f, 0.20f, 0.68f)
+            }
+            SilhouetteStyle.ANGEL_DIVINE -> {
+                // Radiant golden seraph wings + floating sacred halo crown + sunlit shimmer
+                GLES20.glDepthMask(true)
+                drawLocalBox(diamondMesh, -0.46f, torsoY + 0.24f, torsoD * 0.64f, 0.46f, 0.72f, 0.05f, 8f, 18f, 26f + sin(phase) * 4f, sR, sG, sB, 1.4f, 1.15f, 0.45f)
+                drawLocalBox(diamondMesh, 0.46f, torsoY + 0.24f, torsoD * 0.64f, 0.46f, 0.72f, 0.05f, 8f, -18f, -26f - sin(phase) * 4f, sR, sG, sB, 1.4f, 1.15f, 0.45f)
+                GLES20.glDepthMask(false)
+                drawLocalBox(ringMesh, 0f, topHairY + 0.28f + sin(timeSec * 2.4f) * 0.03f, 0f, 0.38f, 1f, 0.38f, 6f, timeSec * 72f, 0f, sR, sG, sB, 1.5f, 1.25f, 0.50f, 0.94f)
+                drawLocalBox(ringMesh, 0f, 0.64f, 0f, 0.80f, 1f, 0.80f, 0f, timeSec * 65f, 0f, sR, sG, sB, 1.4f, 1.12f, 0.42f, 0.64f)
+            }
+            SilhouetteStyle.FROST_SPECTER -> {
+                // Ice crystal back wings + glacial shards
+                GLES20.glDepthMask(true)
+                drawLocalBox(diamondMesh, -0.40f, torsoY + 0.20f, torsoD * 0.62f, 0.38f, 0.60f, 0.05f, 10f, 18f, 26f + sin(phase) * 5f, sR, sG, sB, 0.35f, 1.15f, 1.5f)
+                drawLocalBox(diamondMesh, 0.40f, torsoY + 0.20f, torsoD * 0.62f, 0.38f, 0.60f, 0.05f, 10f, -18f, -26f - sin(phase) * 5f, sR, sG, sB, 0.35f, 1.15f, 1.5f)
+                GLES20.glDepthMask(false)
+                for (i in 0..3) {
+                    val ang = timeSec * 2.0f + i * 1.57f
+                    drawLocalBox(diamondMesh, cos(ang) * 0.64f, 1.06f + sin(timeSec * 3.0f + i) * 0.20f, sin(ang) * 0.32f, 0.07f, 0.17f, 0.05f, 0f, ang * 57f, 10f, aR, aG, aB, 0.45f, 1.25f, 1.5f, 0.88f)
+                }
+            }
+            SilhouetteStyle.KING_CHAOS -> {
+                // Sovereign spiked golden crown + royal fur collar + dual golden lightning wings
+                GLES20.glDepthMask(true)
+                drawLocalBox(cubeMesh, 0f, topHairY + 0.12f, 0f, headW * 1.16f, 0.09f, headD * 1.16f, 0f, 0f, 0f, sR, sG, sB, 1.4f, 1.08f, 0.30f)
+                for (i in -1..1) {
+                    drawLocalBox(diamondMesh, i * 0.16f, topHairY + if (i == 0) 0.30f else 0.24f, -0.05f, 0.075f, if (i == 0) 0.26f else 0.18f, 0.06f, 0f, 0f, i * -12f, aR, aG, aB, 1.5f, 1.22f, 0.42f)
+                }
+                drawLocalBox(cubeMesh, 0f, torsoY + torsoH * 0.49f, 0.02f, torsoW * 1.24f, 0.14f, torsoD * 1.30f, 0f, 0f, 0f, 0.94f, 0.95f, 0.98f, 0.30f, 0.26f, 0.12f)
+                drawLocalBox(diamondMesh, -0.46f, torsoY + 0.24f, torsoD * 0.64f, 0.44f, 0.68f, 0.05f, 10f, 20f, 28f + sin(phase) * 5f, sR, sG, sB, 1.45f, 1.12f, 0.30f)
+                drawLocalBox(diamondMesh, 0.46f, torsoY + 0.24f, torsoD * 0.64f, 0.44f, 0.68f, 0.05f, 10f, -20f, -28f - sin(phase) * 5f, sR, sG, sB, 1.45f, 1.12f, 0.30f)
+                GLES20.glDepthMask(false)
+                drawLocalBox(ringMesh, 0f, 0.68f, 0f, 0.84f, 1f, 0.84f, 6f, timeSec * 86f, 0f, sR, sG, sB, 1.5f, 1.18f, 0.34f, 0.72f)
+            }
+            SilhouetteStyle.SHADOW_REAPER -> {
+                // Dark glowing purple reaper horns + dorsal shadow scythe + violet vortex
+                GLES20.glDepthMask(true)
+                drawLocalBox(diamondMesh, -0.18f, topHairY + 0.22f, -0.01f, 0.08f, 0.30f, 0.08f, -12f, 0f, 22f, sR, sG, sB, 1.1f, 0.4f, 1.45f)
+                drawLocalBox(diamondMesh, 0.18f, topHairY + 0.22f, -0.01f, 0.08f, 0.30f, 0.08f, -12f, 0f, -22f, sR, sG, sB, 1.1f, 0.4f, 1.45f)
+                drawLocalBox(cubeMesh, 0.02f, 1.14f, 0.22f, 0.065f, 1.28f, 0.045f, 0f, 0f, -34f, 0.12f, 0.08f, 0.18f, 1.0f, 0.45f, 1.4f)
+                drawLocalBox(diamondMesh, 0.32f, 1.52f, 0.22f, 0.30f, 0.12f, 0.04f, 0f, 0f, -18f, aR, aG, aB, 1.25f, 0.5f, 1.45f)
+                GLES20.glDepthMask(false)
+                drawLocalBox(ringMesh, 0f, 0.62f, 0f, 0.78f, 1f, 0.78f, -8f, timeSec * 82f, 0f, sR, sG, sB, 1.1f, 0.42f, 1.45f, 0.64f)
+            }
+            SilhouetteStyle.CRIMSON_NINJA -> {
+                // Scarlet shinobi horns + flowing crimson scarf + glowing back katana
+                GLES20.glDepthMask(true)
+                drawLocalBox(diamondMesh, -0.16f, topHairY + 0.18f, -0.02f, 0.07f, 0.24f, 0.07f, -10f, 0f, 20f, sR, sG, sB, 1.35f, 0.2f, 0.3f)
+                drawLocalBox(diamondMesh, 0.16f, topHairY + 0.18f, -0.02f, 0.07f, 0.24f, 0.07f, -10f, 0f, -20f, sR, sG, sB, 1.35f, 0.2f, 0.3f)
+                drawLocalBox(cubeMesh, 0f, torsoY + torsoH * 0.48f, 0f, torsoW * 1.10f, 0.12f, torsoD * 1.20f, 0f, 0f, 0f, sR, sG, sB, 0.9f, 0.15f, 0.22f)
+                drawLocalBox(cubeMesh, -0.04f, 1.14f, 0.22f, 0.065f, 1.24f, 0.04f, 0f, 0f, 36f, 0.16f, 0.06f, 0.08f, 1.4f, 0.22f, 0.28f)
+                GLES20.glDepthMask(false)
+                drawLocalBox(ringMesh, 0f, 0.60f, 0f, 0.74f, 1f, 0.74f, 6f, -timeSec * 84f, 0f, sR, sG, sB, 1.4f, 0.24f, 0.30f, 0.62f)
+            }
+            SilhouetteStyle.GALAXY_MASTER -> {
+                // Celestial cyan halo ring + cosmic energy orb satellites
+                GLES20.glDepthMask(false)
+                drawLocalBox(ringMesh, 0f, topHairY + 0.26f + sin(timeSec * 2.5f) * 0.03f, 0f, 0.38f, 1f, 0.38f, 8f, -timeSec * 78f, 0f, aR, aG, aB, 0.4f, 1.2f, 1.5f, 0.92f)
+                drawLocalBox(ringMesh, 0f, 0.64f, 0f, 0.78f, 1f, 0.78f, -6f, timeSec * 68f, 0f, sR, sG, sB, 0.35f, 1.1f, 1.5f, 0.62f)
+                for (i in 0..3) {
+                    val ang = timeSec * 2.1f + i * 1.57f
+                    drawLocalBox(diamondMesh, cos(ang) * 0.64f, 1.10f + sin(timeSec * 3.0f + i) * 0.20f, sin(ang) * 0.32f, 0.075f, 0.15f, 0.06f, 0f, ang * 57f, 0f, aR, aG, aB, 0.5f, 1.25f, 1.5f, 0.90f)
+                }
+            }
+            SilhouetteStyle.DRAGON_TYRANT -> {
+                // Emerald dragon horns + spiky dragon wings + toxic emerald aura
+                GLES20.glDepthMask(true)
+                drawLocalBox(diamondMesh, -0.18f, topHairY + 0.24f, -0.02f, 0.085f, 0.32f, 0.085f, -12f, 0f, 20f, sR, sG, sB, 0.4f, 1.45f, 0.35f)
+                drawLocalBox(diamondMesh, 0.18f, topHairY + 0.24f, -0.02f, 0.085f, 0.32f, 0.085f, -12f, 0f, -20f, sR, sG, sB, 0.4f, 1.45f, 0.35f)
+                drawLocalBox(diamondMesh, -0.44f, torsoY + 0.22f, torsoD * 0.64f, 0.42f, 0.64f, 0.05f, 10f, 20f, 26f + sin(phase) * 5f, sR, sG, sB, 0.4f, 1.4f, 0.35f)
+                drawLocalBox(diamondMesh, 0.44f, torsoY + 0.22f, torsoD * 0.64f, 0.42f, 0.64f, 0.05f, 10f, -20f, -26f - sin(phase) * 5f, sR, sG, sB, 0.4f, 1.4f, 0.35f)
+                GLES20.glDepthMask(false)
+                drawLocalBox(ringMesh, 0f, 0.64f, 0f, 0.78f, 1f, 0.78f, 6f, timeSec * 82f, 0f, sR, sG, sB, 0.45f, 1.45f, 0.38f, 0.66f)
+            }
+            SilhouetteStyle.NEON_PRINCE -> {
+                // Orbiting neon violet/magenta spheres & cyber ring
+                GLES20.glDepthMask(false)
+                drawLocalBox(ringMesh, 0f, 0.64f, 0f, 0.76f, 1f, 0.76f, -8f, timeSec * 78f, 0f, sR, sG, sB, 1.2f, 0.5f, 1.5f, 0.64f)
+                for (i in 0..3) {
+                    val ang = timeSec * 2.5f + i * 1.57f
+                    drawLocalBox(diamondMesh, cos(ang) * 0.62f, 1.16f + sin(timeSec * 3.5f + i) * 0.22f, sin(ang) * 0.32f, 0.09f, 0.09f, 0.09f, 0f, ang * 57f, 0f, aR, aG, aB, 1.4f, 0.55f, 1.45f, 0.92f)
+                }
             }
         }
         GLES20.glDepthMask(true)

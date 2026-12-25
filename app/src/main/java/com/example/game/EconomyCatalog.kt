@@ -138,6 +138,7 @@ data class RedeemCodeDefinition(
     val coins: Int,
     val diamonds: Int,
     val skinId: String? = null,
+    val audience: String = "TODOS",
     val maxUses: Int = 9999
 )
 
@@ -219,6 +220,28 @@ object EconomyCatalog {
             accessoryIds = listOf("holo_crown"),
             bonusCoins = 1600,
             diamondPrice = 3290
+        ),
+        BundleDefinition(
+            id = "bundle_mythic_kings",
+            name = "Paquete Reyes Míticos",
+            description = "King Chaos + Angel Divine + Cañón Solar + Corona Holográfica",
+            rarity = SkinRarity.MITICA,
+            skinIds = listOf("king_chaos", "angel_divine"),
+            weaponIds = listOf("solar_cannon"),
+            accessoryIds = listOf("holo_crown"),
+            bonusCoins = 3000,
+            diamondPrice = 11500
+        ),
+        BundleDefinition(
+            id = "bundle_mythic_shadows",
+            name = "Paquete Legión Mítica",
+            description = "Void Emperor + Demon Samurai + Crimson Ninja + Bláster del Vacío",
+            rarity = SkinRarity.MITICA,
+            skinIds = listOf("void_emperor", "demon_samurai", "crimson_ninja"),
+            weaponIds = listOf("void_blaster"),
+            accessoryIds = listOf("dual_blades"),
+            bonusCoins = 3500,
+            diamondPrice = 13200
         )
     )
 
@@ -299,9 +322,22 @@ object EconomyCatalog {
     )
 
     val defaultCodes: List<RedeemCodeDefinition> = listOf(
-        RedeemCodeDefinition("CYBER2026", "Bono de lanzamiento CYBERCLUB", 500, 40),
-        RedeemCodeDefinition("RYUKAMI", "Bono de bienvenida de los iniciales", 350, 25),
-        RedeemCodeDefinition("CHAMBA3D", "Recompensa por dedicación en arena", 400, 30)
+        // TODOS (Jugadores)
+        RedeemCodeDefinition("CYBER2026", "Bono de lanzamiento CYBERCLUB", 500, 40, audience = "TODOS"),
+        RedeemCodeDefinition("RYUKAMI", "Bono de bienvenida de los iniciales", 350, 25, audience = "TODOS"),
+        RedeemCodeDefinition("CHAMBA3D", "Recompensa por dedicación en arena", 400, 30, audience = "TODOS"),
+        // MOD (Moderadores)
+        RedeemCodeDefinition("MOD-NEON2026", "Bono exclusivo de Moderador Cyber", 800, 60, audience = "MOD"),
+        RedeemCodeDefinition("MOD-ESCUDO", "Suministro táctico de Moderador", 1200, 85, audience = "MOD"),
+        RedeemCodeDefinition("MOD-TURBO", "Impulso de rango para Moderadores", 1000, 100, audience = "MOD"),
+        // ADMIN (Administradores)
+        RedeemCodeDefinition("ADMIN-PRIME", "Bono de Administración Cyberclub", 2000, 250, audience = "ADMIN"),
+        RedeemCodeDefinition("ADMIN-CYBERX", "Fondo élite de Administrador", 2500, 400, audience = "ADMIN"),
+        RedeemCodeDefinition("ADMIN-NEONPRO", "Kit Administrador + Skin Mítica Neon Prince", 1800, 350, skinId = "neon_prince", audience = "ADMIN"),
+        // OWNER (Propietarios)
+        RedeemCodeDefinition("OWNER-CHAOS", "Tesoro Supremo Owner + King Chaos", 5000, 800, skinId = "king_chaos", audience = "OWNER"),
+        RedeemCodeDefinition("OWNER-EMPEROR", "Sello Real Owner + Void Emperor", 4500, 750, skinId = "void_emperor", audience = "OWNER"),
+        RedeemCodeDefinition("OWNER-DIVINE", "Bono Celestial Owner + Angel Divine", 5000, 900, skinId = "angel_divine", audience = "OWNER")
     )
 
     fun weaponById(id: String?): WeaponDefinition =

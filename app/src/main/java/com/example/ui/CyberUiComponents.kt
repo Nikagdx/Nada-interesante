@@ -25,15 +25,21 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -194,6 +200,8 @@ fun BadgeRow(badges: List<PlayerBadge>, modifier: Modifier = Modifier) {
             val color = Color(badge.colorHex)
             val icon = when (badge) {
                 PlayerBadge.OWNER -> Icons.Rounded.Shield
+                PlayerBadge.ADMIN -> Icons.Rounded.Security
+                PlayerBadge.MOD -> Icons.Rounded.VerifiedUser
                 PlayerBadge.CREADOR -> Icons.Rounded.Star
                 PlayerBadge.VERIFICADO -> Icons.Rounded.Verified
             }
@@ -215,14 +223,21 @@ fun BadgeRow(badges: List<PlayerBadge>, modifier: Modifier = Modifier) {
 
 @Composable
 fun AvatarCircle(avatarUri: String, modifier: Modifier = Modifier, borderColor: Color = CyberCyan) {
-    val model: Any? = androidx.compose.runtime.remember(avatarUri) {
+    val model: Any? = remember(avatarUri) {
         when {
             avatarUri.isBlank() -> null
-            avatarUri.startsWith("file://") -> java.io.File(android.net.Uri.parse(avatarUri).path.orEmpty())
-            avatarUri.startsWith("/") -> java.io.File(avatarUri)
+            avatarUri.startsWith("file://") -> {
+                val file = java.io.File(android.net.Uri.parse(avatarUri).path.orEmpty())
+                if (file.exists() && file.length() > 0L) file else null
+            }
+            avatarUri.startsWith("/") -> {
+                val file = java.io.File(avatarUri)
+                if (file.exists() && file.length() > 0L) file else null
+            }
             else -> android.net.Uri.parse(avatarUri)
         }
     }
+    var loadFailed by remember(avatarUri) { mutableStateOf(false) }
     Box(
         modifier = modifier
             .clip(CircleShape)
@@ -230,11 +245,13 @@ fun AvatarCircle(avatarUri: String, modifier: Modifier = Modifier, borderColor: 
             .border(2.dp, borderColor, CircleShape),
         contentAlignment = Alignment.Center
     ) {
-        if (model != null) {
+        if (model != null && !loadFailed) {
             AsyncImage(
                 model = model,
                 contentDescription = "Avatar de jugador",
                 contentScale = ContentScale.Crop,
+                onError = { loadFailed = true },
+                onSuccess = { loadFailed = false },
                 modifier = Modifier.fillMaxSize()
             )
         } else {

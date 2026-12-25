@@ -210,6 +210,7 @@ private fun AuthenticatedAppShell(
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val mailList by viewModel.mailList.collectAsStateWithLifecycle()
     val eventsList by viewModel.eventsList.collectAsStateWithLifecycle()
+    val redeemCodes by viewModel.redeemCodes.collectAsStateWithLifecycle()
     val ownerUsers by viewModel.ownerUsers.collectAsStateWithLifecycle()
     val ownerAllowlist by viewModel.ownerAllowlist.collectAsStateWithLifecycle()
     val isOwnerSession by viewModel.isOwnerSession.collectAsStateWithLifecycle()
@@ -393,6 +394,7 @@ private fun AuthenticatedAppShell(
             profile = profile,
             badges = badges,
             mailList = mailList,
+            redeemCodes = redeemCodes,
             statusMessage = statusMessage,
             onClaimMail = viewModel::claimMail,
             onRedeemCode = viewModel::redeemCode,
@@ -448,12 +450,14 @@ private fun AuthenticatedAppShell(
             badges = badges,
             users = ownerUsers,
             allowlistedOwners = ownerAllowlist,
+            redeemCodes = redeemCodes,
             isProtectedOwnerSession = viewModel.isProtectedOwnerSession,
             statusMessage = statusMessage,
             onRefreshUsers = viewModel::refreshOwnerDirectory,
             onGiftCurrency = viewModel::ownerGiftCurrency,
             onSendGiftMail = viewModel::ownerSendGiftMail,
             onCreateCode = viewModel::ownerCreateRedeemCode,
+            onRedeemCode = viewModel::redeemCode,
             onPublishEvent = viewModel::ownerUpsertEvent,
             onOverridePrice = viewModel::ownerSetPriceOverride,
             onBoostPass = viewModel::ownerBoostPassTier,

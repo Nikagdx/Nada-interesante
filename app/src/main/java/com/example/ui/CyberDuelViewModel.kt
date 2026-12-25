@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.CyberAiCoach
+import com.example.data.CodeAudience
 import com.example.data.DuelRepository
 import com.example.data.DuelRoomDoc
 import com.example.data.EconomyRepository
@@ -178,21 +179,22 @@ class CyberDuelViewModel(
     private val _eventsList = MutableStateFlow(EconomyCatalog.defaultEvents)
     val eventsList: StateFlow<List<GameEventDefinition>> = _eventsList.asStateFlow()
 
-    private val _redeemCodes = MutableStateFlow(
-        EconomyCatalog.defaultCodes.map {
-            RedeemCodeDoc(
-                id = it.code,
-                code = it.code,
-                description = it.description,
-                coins = it.coins.toLong(),
-                diamonds = it.diamonds.toLong(),
-                skinId = it.skinId ?: "",
-                maxUses = it.maxUses.toLong(),
-                usedCount = 0L,
-                active = true
-            )
-        }
-    )
+    private val defaultRedeemCodeDocs: List<RedeemCodeDoc> = EconomyCatalog.defaultCodes.map {
+        RedeemCodeDoc(
+            id = it.code,
+            code = it.code,
+            description = it.description,
+            coins = it.coins.toLong(),
+            diamonds = it.diamonds.toLong(),
+            skinId = it.skinId ?: "",
+            audience = CodeAudience.normalize(it.audience),
+            maxUses = it.maxUses.toLong(),
+            usedCount = 0L,
+            active = true
+        )
+    }
+
+    private val _redeemCodes = MutableStateFlow(defaultRedeemCodeDocs)
     val redeemCodes: StateFlow<List<RedeemCodeDoc>> = _redeemCodes.asStateFlow()
 
     private val _ownerUsers = MutableStateFlow<List<PlayerProfile>>(emptyList())
@@ -441,9 +443,23 @@ class CyberDuelViewModel(
             eco.observeRedeemCodes()
                 .catch { Log.w(TAG, "Codes sync error", it) }
                 .collect { remoteCodes ->
-                    if (remoteCodes.isNotEmpty()) {
-                        _redeemCodes.value = remoteCodes
+                    val mergedByCode = LinkedHashMap<String, RedeemCodeDoc>()
+                    defaultRedeemCodeDocs.forEach { d -> mergedByCode[d.code.uppercase()] = d }
+                    remoteCodes.forEach { r ->
+                        val key = r.code.trim().uppercase()
+                        if (key.isNotEmpty()) {
+                            val defaultFallback = mergedByCode[key]?.audience ?: CodeAudience.TODOS
+                            mergedByCode[key] = r.copy(
+                                code = key,
+                                audience = if (r.audience.isBlank()) defaultFallback else CodeAudience.normalize(r.audience)
+                            )
+                        }
                     }
+                    val customRemoteFirst = remoteCodes
+                        .mapNotNull { r -> mergedByCode[r.code.trim().uppercase()] }
+                        .filter { doc -> defaultRedeemCodeDocs.none { it.code.equals(doc.code, ignoreCase = true) } }
+                    val mergedDefaults = defaultRedeemCodeDocs.mapNotNull { mergedByCode[it.code.uppercase()] }
+                    _redeemCodes.value = (customRemoteFirst + mergedDefaults).distinctBy { it.code.uppercase() }
                 }
         }
     }
@@ -801,6 +817,10 @@ class CyberDuelViewModel(
         }
         val localCode = _redeemCodes.value.firstOrNull { it.code.equals(code, ignoreCase = true) && it.active }
         if (localCode != null) {
+            if (!CodeAudience.canUse(localCode.audience, effectiveBadges(), isOwnerSession.value)) {
+                _statusMessage.value = "Código exclusivo para rango ${CodeAudience.requiredLabel(localCode.audience)}."
+                return
+            }
             val next = p.copy(
                 coins = p.coins + localCode.coins,
                 diamonds = p.diamonds + localCode.diamonds,
@@ -818,6 +838,10 @@ class CyberDuelViewModel(
             viewModelScope.launch {
                 economyRepository.redeemCode(code)
                     .onSuccess { doc ->
+                        if (!CodeAudience.canUse(doc.audience, effectiveBadges(), isOwnerSession.value)) {
+                            _statusMessage.value = "Código exclusivo para rango ${CodeAudience.requiredLabel(doc.audience)}."
+                            return@onSuccess
+                        }
                         val next = _profile.value.copy(
                             coins = _profile.value.coins + doc.coins,
                             diamonds = _profile.value.diamonds + doc.diamonds,
@@ -954,19 +978,39 @@ class CyberDuelViewModel(
         _statusMessage.value = "Correo con recompensa enviado."
     }
 
-    fun ownerCreateRedeemCode(code: String, coins: Long, diamonds: Long, skinId: String, maxUses: Long) {
+    fun ownerCreateRedeemCode(
+        code: String,
+        coins: Long,
+        diamonds: Long,
+        skinId: String,
+        maxUses: Long,
+        audience: String = CodeAudience.TODOS
+    ) {
         if (!isOwnerSession.value) return
         val clean = code.trim().uppercase().filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(24)
         if (clean.length < 3) {
             _statusMessage.value = "Código mínimo 3 caracteres."
             return
         }
-        val doc = RedeemCodeDoc(id = clean, code = clean, description = "Creado por Owner", coins = coins, diamonds = diamonds, skinId = skinId, maxUses = maxUses.coerceAtLeast(1L), active = true)
-        _redeemCodes.value = listOf(doc) + _redeemCodes.value.filterNot { it.code == clean }
+        val cleanAudience = CodeAudience.normalize(audience)
+        val doc = RedeemCodeDoc(
+            id = clean,
+            code = clean,
+            description = "Código $cleanAudience • Owner",
+            coins = coins,
+            diamonds = diamonds,
+            skinId = skinId,
+            audience = cleanAudience,
+            maxUses = maxUses.coerceAtLeast(1L),
+            active = true
+        )
+        _redeemCodes.value = listOf(doc) + _redeemCodes.value.filterNot { it.code.equals(clean, ignoreCase = true) }
         economyRepository?.let { eco ->
-            viewModelScope.launch { eco.ownerUpsertRedeemCode(clean, "Creado por Owner", coins, diamonds, skinId, maxUses) }
+            viewModelScope.launch {
+                eco.ownerUpsertRedeemCode(clean, doc.description, coins, diamonds, skinId, maxUses, cleanAudience)
+            }
         }
-        _statusMessage.value = "Código $clean creado."
+        _statusMessage.value = "Código $clean ($cleanAudience) activado."
     }
 
     fun ownerUpsertEvent(title: String, description: String, coins: Int, diamonds: Int, skinId: String) {
@@ -1019,6 +1063,11 @@ class CyberDuelViewModel(
             OwnerPolicy.mergePermanentOwnerBadges(toggled)
         } else {
             toggled
+        }
+        if (cleanUid == currentUserId) {
+            val updated = _profile.value.copy(badges = nextBadges).sanitized()
+            _profile.value = updated
+            localStore?.saveProfile(currentUserId, updated)
         }
         economyRepository?.let { eco ->
             viewModelScope.launch {

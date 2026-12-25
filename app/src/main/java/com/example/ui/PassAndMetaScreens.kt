@@ -54,10 +54,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.CodeAudience
 import com.example.data.MailMessageDoc
 import com.example.data.PlayerBadge
 import com.example.data.PlayerProfile
 import com.example.data.ProfileProgression
+import com.example.data.RedeemCodeDoc
 import com.example.game.EconomyCatalog
 import com.example.game.GameEventDefinition
 import com.example.game.MissionDefinition
@@ -569,6 +571,7 @@ fun MailScreen(
     profile: PlayerProfile,
     badges: List<PlayerBadge>,
     mailList: List<MailMessageDoc>,
+    redeemCodes: List<RedeemCodeDoc> = emptyList(),
     statusMessage: String?,
     onClaimMail: (MailMessageDoc) -> Unit,
     onRedeemCode: (String) -> Unit,
@@ -577,6 +580,19 @@ fun MailScreen(
 ) {
     BackHandler(onBack = onBack)
     var codeInput by remember { mutableStateOf("") }
+    val isOwner = PlayerBadge.OWNER in badges
+    val eligibleCodes = remember(redeemCodes, badges) {
+        redeemCodes
+            .filter { it.active && CodeAudience.canUse(it.audience, badges, isOwner) }
+            .sortedByDescending {
+                when (CodeAudience.normalize(it.audience)) {
+                    CodeAudience.OWNER -> 3
+                    CodeAudience.ADMIN -> 2
+                    CodeAudience.MOD -> 1
+                    else -> 0
+                }
+            }
+    }
     CyberScreenShell(
         title = "CORREO Y CÓDIGOS",
         profile = profile,
@@ -601,6 +617,71 @@ fun MailScreen(
                     Icon(Icons.Rounded.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text("CANJEAR", fontWeight = FontWeight.Black)
+                }
+            }
+            if (eligibleCodes.isNotEmpty()) {
+                Text(
+                    text = if (PlayerBadge.MOD in badges || PlayerBadge.ADMIN in badges || isOwner) {
+                        "CÓDIGOS DISPONIBLES PARA TU RANGO (MOD • ADMIN • OWNER • TODOS)"
+                    } else {
+                        "CÓDIGOS PROMOCIONALES ACTIVOS"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TacticalAmber,
+                    fontWeight = FontWeight.Black
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    items(eligibleCodes, key = { "mail_code_${it.code}" }) { c ->
+                        val normAud = CodeAudience.normalize(c.audience)
+                        val accent = when (normAud) {
+                            CodeAudience.OWNER -> TacticalAmber
+                            CodeAudience.ADMIN -> Color(PlayerBadge.ADMIN.colorHex)
+                            CodeAudience.MOD -> Color(PlayerBadge.MOD.colorHex)
+                            else -> CyberCyan
+                        }
+                        val redeemed = c.code.uppercase() in profile.redeemedCodes
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ArenaSurface.copy(alpha = 0.92f),
+                            border = BorderStroke(1.2.dp, accent.copy(alpha = if (redeemed) 0.35f else 0.9f)),
+                            modifier = Modifier.width(235.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        "$normAud • ${c.code}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = accent,
+                                        fontWeight = FontWeight.Black,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val rewardText = buildString {
+                                        if (c.coins > 0) append("${c.coins}🪙 ")
+                                        if (c.diamonds > 0) append("${c.diamonds}💎 ")
+                                        if (c.skinId.isNotBlank()) append("Skin ${SkinCatalog.byId(c.skinId).name}")
+                                    }
+                                    Text(rewardText, style = MaterialTheme.typography.labelSmall, color = IceText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Button(
+                                    onClick = { onRedeemCode(c.code) },
+                                    enabled = !redeemed,
+                                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = ObsidianBg),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text(
+                                        if (redeemed) "LISTO" else "CANJEAR",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
             LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

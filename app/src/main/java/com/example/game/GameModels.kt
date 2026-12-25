@@ -95,7 +95,9 @@ data class CombatantState(
     val velZ: Float = 0f,
     val yawDeg: Float = 0f,
     val hp: Int = ArenaConfig.MAX_HP,
+    val maxHp: Int = ArenaConfig.MAX_HP,
     val shield: Int = ArenaConfig.MAX_SHIELD,
+    val maxShield: Int = ArenaConfig.MAX_SHIELD,
     val ammo: Int = ArenaConfig.MAX_AMMO,
     val maxAmmo: Int = ArenaConfig.MAX_AMMO,
     val reloadProgress: Float = 0f,
@@ -152,7 +154,8 @@ data class ImpactEffect(
     val z: Float,
     val isHitOnEnemy: Boolean,
     val age: Float = 0f,
-    val duration: Float = 0.36f
+    val duration: Float = 0.36f,
+    val isMythicKill: Boolean = false
 ) {
     val progress: Float get() = (age / duration).coerceIn(0f, 1f)
 }

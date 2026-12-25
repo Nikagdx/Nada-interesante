@@ -312,7 +312,7 @@ class CyberDuelRenderer(
                 actor.posX, 0.04f, actor.posZ,
                 0.95f * shieldPulse,
                 sR, sG, sB,
-                0.55f * (actor.shield.toFloat() / ArenaConfig.MAX_SHIELD)
+                0.55f * (actor.shield.toFloat() / actor.maxShield.coerceAtLeast(1))
             )
         }
 
@@ -359,11 +359,17 @@ class CyberDuelRenderer(
         for (fx in snap.impacts) {
             val p = fx.progress
             val alpha = (1f - p).coerceIn(0f, 1f)
-            val r = if (fx.isHitOnEnemy) 1f else aR * 0.5f + sR * 0.5f
-            val g = if (fx.isHitOnEnemy) 0.82f else aG * 0.5f + sG * 0.5f
-            val b = if (fx.isHitOnEnemy) 0.22f else aB * 0.5f + sB * 0.5f
-            drawRing(fx.x, fx.y - 0.15f, fx.z, 0.25f + p * 1.45f, r, g, b, alpha * 0.9f)
-            drawDiamond(fx.x, fx.y, fx.z, (1f - p) * 0.42f, 1f, 0.95f, 0.75f, alpha)
+            if (fx.isMythicKill) {
+                drawRing(fx.x, 0.14f, fx.z, 0.45f + p * 3.1f, 1f, 0.56f, 0.12f, alpha * 0.96f)
+                drawRing(fx.x, 0.85f + p * 0.8f, fx.z, 0.35f + p * 2.1f, 1f, 0.88f, 0.30f, alpha * 0.88f)
+                drawDiamond(fx.x, fx.y + p * 1.1f, fx.z, (1f - p) * 0.95f, 1f, 0.72f, 0.20f, alpha)
+            } else {
+                val r = if (fx.isHitOnEnemy) 1f else aR * 0.5f + sR * 0.5f
+                val g = if (fx.isHitOnEnemy) 0.82f else aG * 0.5f + sG * 0.5f
+                val b = if (fx.isHitOnEnemy) 0.22f else aB * 0.5f + sB * 0.5f
+                drawRing(fx.x, fx.y - 0.15f, fx.z, 0.25f + p * 1.45f, r, g, b, alpha * 0.9f)
+                drawDiamond(fx.x, fx.y, fx.z, (1f - p) * 0.42f, 1f, 0.95f, 0.75f, alpha)
+            }
         }
     }
 

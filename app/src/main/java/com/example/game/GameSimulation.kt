@@ -109,6 +109,9 @@ class GameSimulation(
         badges: List<String>
     ): CombatantState {
         val weapon = EconomyCatalog.weaponById(weaponId)
+        val skin = SkinCatalog.byId(skinId)
+        val spawnMaxHp = ArenaConfig.MAX_HP + if (skin.isMythic) MythicPerks.BONUS_MAX_HP else 0
+        val spawnMaxShield = ArenaConfig.MAX_SHIELD + if (skin.isMythic) MythicPerks.BONUS_MAX_SHIELD else 0
         return CombatantState(
             id = id,
             name = name.ifBlank { if (isLocal) "Agente" else "Rival" }.take(24),
@@ -116,9 +119,13 @@ class GameSimulation(
             posX = 0f,
             posZ = if (spawnAtHost) ArenaConfig.HOST_SPAWN_Z else ArenaConfig.GUEST_SPAWN_Z,
             yawDeg = if (spawnAtHost) 0f else 180f,
+            hp = spawnMaxHp,
+            maxHp = spawnMaxHp,
+            shield = spawnMaxShield,
+            maxShield = spawnMaxShield,
             ammo = weapon.magSize,
             maxAmmo = weapon.magSize,
-            equippedSkinId = SkinCatalog.byId(skinId).id,
+            equippedSkinId = skin.id,
             equippedWeaponId = weapon.id,
             equippedAccessoryId = EconomyCatalog.accessoryById(accessoryId).id,
             animState = CharacterAnimState.COMBAT,
@@ -240,8 +247,8 @@ class GameSimulation(
             posX = nextX,
             posZ = nextZ,
             yawDeg = normalizeYaw(yawDeg),
-            hp = hp.coerceIn(0, ArenaConfig.MAX_HP),
-            shield = shield.coerceIn(0, ArenaConfig.MAX_SHIELD),
+            hp = hp.coerceIn(0, opponent.maxHp.coerceAtLeast(150)),
+            shield = shield.coerceIn(0, opponent.maxShield.coerceAtLeast(100)),
             ammo = ammo.coerceIn(0, opponent.maxAmmo),
             animState = if (moved) CharacterAnimState.RUN else CharacterAnimState.COMBAT,
             seq = seq,
@@ -365,8 +372,7 @@ class GameSimulation(
     private fun activateAbilityLocked(actor: CombatantState, nowEpochMs: Long): CombatantState {
         val skin = SkinCatalog.byId(actor.equippedSkinId)
         val ability = skin.ability
-        val lvlBonus = if (actor.isLocal) (localSkinLevel.coerceIn(1, 10) - 1) else 0
-        val cdAdjusted = (ability.cooldownSec - lvlBonus * 0.35f).coerceAtLeast(4.5f)
+        val cdAdjusted = MythicPerks.effectiveCooldownSec(skin, if (actor.isLocal) localSkinLevel else 1)
         var next = actor.copy(
             abilityCooldown = cdAdjusted,
             abilityActiveTimer = ability.durationSec,
@@ -382,12 +388,12 @@ class GameSimulation(
                 )
             }
             AbilityType.VOID_SHIELD -> {
-                next = next.copy(shield = (actor.shield + 35).coerceAtMost(ArenaConfig.MAX_SHIELD))
+                next = next.copy(shield = (actor.shield + 35).coerceAtMost(actor.maxShield))
             }
             AbilityType.SOLAR_AEGIS -> {
                 next = next.copy(
-                    hp = (actor.hp + 25).coerceAtMost(ArenaConfig.MAX_HP),
-                    shield = (actor.shield + 20).coerceAtMost(ArenaConfig.MAX_SHIELD)
+                    hp = (actor.hp + 25).coerceAtMost(actor.maxHp),
+                    shield = (actor.shield + 20).coerceAtMost(actor.maxShield)
                 )
             }
             AbilityType.OVERCLOCK -> {
@@ -462,9 +468,10 @@ class GameSimulation(
         }
 
         val speedBoost = if (next.abilityActiveTimer > 0f && skin.ability == AbilityType.PHANTOM_STEP) 1.38f else 1f
+        val mythicSpeedFactor = if (skin.isMythic) MythicPerks.SPEED_MULTIPLIER else 1f
         val lvlSpeedFactor = if (actor.isLocal) 1f + (localSkinLevel.coerceIn(1, 10) - 1) * 0.03f else 1f
-        val vx = if (next.dashTimer > 0f) next.velX else worldMoveX * ArenaConfig.MOVE_SPEED * speedBoost * lvlSpeedFactor
-        val vz = if (next.dashTimer > 0f) next.velZ else worldMoveZ * ArenaConfig.MOVE_SPEED * speedBoost * lvlSpeedFactor
+        val vx = if (next.dashTimer > 0f) next.velX else worldMoveX * ArenaConfig.MOVE_SPEED * speedBoost * mythicSpeedFactor * lvlSpeedFactor
+        val vz = if (next.dashTimer > 0f) next.velZ else worldMoveZ * ArenaConfig.MOVE_SPEED * speedBoost * mythicSpeedFactor * lvlSpeedFactor
         val resolved = CollisionEngine.resolveCirclePosition(next.posX + vx * dt, next.posZ + vz * dt)
         val anim = when {
             fireHeld || next.muzzleFlash > 0.2f -> CharacterAnimState.COMBAT
@@ -517,9 +524,9 @@ class GameSimulation(
         }
 
         val sinceDmg = next.timeSinceDamage + dt
-        val regenShield = if (sinceDmg >= ArenaConfig.SHIELD_REGEN_DELAY_SEC && next.shield < ArenaConfig.MAX_SHIELD) {
+        val regenShield = if (sinceDmg >= ArenaConfig.SHIELD_REGEN_DELAY_SEC && next.shield < next.maxShield) {
             (next.shield + (ArenaConfig.SHIELD_REGEN_PER_SEC * dt).toInt().coerceAtLeast(1))
-                .coerceAtMost(ArenaConfig.MAX_SHIELD)
+                .coerceAtMost(next.maxShield)
         } else next.shield
         next = next.copy(
             timeSinceDamage = sinceDmg,
@@ -609,6 +616,7 @@ class GameSimulation(
         val weapon = EconomyCatalog.weaponById(owner.equippedWeaponId)
         val skin = SkinCatalog.byId(owner.equippedSkinId)
         val bonusDmg = if (owner.abilityActiveTimer > 0f && skin.ability == AbilityType.BLAZE_SURGE) 12 else 0
+        val mythicDmg = if (skin.isMythic) MythicPerks.BONUS_DAMAGE else 0
         val levelDmg = if (owner.isLocal) (localSkinLevel.coerceIn(1, 10) - 1) * 2 else 0
         val rad = yawDeg * (PI / 180.0).toFloat()
         val dx = sin(rad)
@@ -626,8 +634,12 @@ class GameSimulation(
                 dirX = dx,
                 dirZ = dz,
                 speed = weapon.boltSpeed,
-                damage = weapon.damage + bonusDmg + levelDmg,
-                accentHex = if (bonusDmg > 0) 0xFFFF3D5E else weapon.accentHex,
+                damage = weapon.damage + bonusDmg + mythicDmg + levelDmg,
+                accentHex = when {
+                    bonusDmg > 0 -> 0xFFFF3D5E
+                    skin.isMythic -> skin.secondaryHex
+                    else -> weapon.accentHex
+                },
                 lifeRemaining = ArenaConfig.PROJECTILE_LIFETIME_SEC
             )
         )
@@ -708,6 +720,19 @@ class GameSimulation(
             screenShake = (screenShake + 0.18f).coerceAtMost(1f)
             if (!updatedVictim.isAlive) {
                 hitStopRemaining = 0.06f
+                if (SkinCatalog.byId(local.equippedSkinId).isMythic) {
+                    impacts.add(
+                        ImpactEffect(
+                            id = nextImpactId++,
+                            x = updatedVictim.posX,
+                            y = 1.25f,
+                            z = updatedVictim.posZ,
+                            isHitOnEnemy = true,
+                            duration = 0.72f,
+                            isMythicKill = true
+                        )
+                    )
+                }
                 emitEventLocked(FeedbackEventType.ELIMINATION, damage)
             } else {
                 emitEventLocked(FeedbackEventType.HIT_MARKER, damage)

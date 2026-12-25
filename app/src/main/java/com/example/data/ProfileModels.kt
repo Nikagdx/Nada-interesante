@@ -13,12 +13,49 @@ import com.google.firebase.firestore.ServerTimestamp
 
 enum class PlayerBadge(val label: String, val colorHex: Long) {
     OWNER("OWNER", 0xFFFFD54F),
+    ADMIN("ADMIN", 0xFFFF6B3D),
+    MOD("MOD", 0xFF39FFB8),
     CREADOR("CREADOR", 0xFFB54CFF),
     VERIFICADO("VERIFICADO", 0xFF00D4FF);
 
     companion object {
         fun fromRaw(raw: String?): PlayerBadge? =
             entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
+    }
+}
+
+object CodeAudience {
+    const val TODOS = "TODOS"
+    const val MOD = "MOD"
+    const val ADMIN = "ADMIN"
+    const val OWNER = "OWNER"
+    val ALL: List<String> = listOf(TODOS, MOD, ADMIN, OWNER)
+
+    fun normalize(raw: String?): String = when (raw?.trim()?.uppercase()) {
+        MOD -> MOD
+        ADMIN -> ADMIN
+        OWNER -> OWNER
+        else -> TODOS
+    }
+
+    fun canUse(audience: String?, badges: List<PlayerBadge>, isOwnerSession: Boolean): Boolean {
+        val norm = normalize(audience)
+        val hasOwner = isOwnerSession || PlayerBadge.OWNER in badges
+        val hasAdmin = hasOwner || PlayerBadge.ADMIN in badges
+        val hasMod = hasAdmin || PlayerBadge.MOD in badges
+        return when (norm) {
+            OWNER -> hasOwner
+            ADMIN -> hasAdmin
+            MOD -> hasMod
+            else -> true
+        }
+    }
+
+    fun requiredLabel(audience: String?): String = when (normalize(audience)) {
+        OWNER -> "OWNER"
+        ADMIN -> "ADMIN"
+        MOD -> "MOD"
+        else -> "TODOS"
     }
 }
 
@@ -268,6 +305,7 @@ data class RedeemCodeDoc(
     val coins: Long = 0L,
     val diamonds: Long = 0L,
     val skinId: String = "",
+    val audience: String = CodeAudience.TODOS,
     val maxUses: Long = 1000L,
     val usedCount: Long = 0L,
     val active: Boolean = true,

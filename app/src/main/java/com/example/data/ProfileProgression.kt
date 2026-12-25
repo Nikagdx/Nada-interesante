@@ -98,11 +98,23 @@ object ProfileProgression {
         abilitiesUsed: Int,
         dashesUsed: Int
     ): PlayerProfile {
-        val rewardCoins = if (won) 140L else if (isDraw) 70L else 45L
-        val rewardDiamonds = if (won) 8L else if (isDraw) 2L else 1L
-        val gainXp = if (won) 140L else 70L
-        val gainPassXp = if (won) 110L else 55L
-        val gainRankPts = RankCatalog.rankPointsForMatch(won, isDraw, eliminations)
+        val isMythic = SkinCatalog.byId(profile.equippedSkinId).isMythic
+        val baseCoins = if (won) 140L else if (isDraw) 70L else 45L
+        val baseDiamonds = if (won) 8L else if (isDraw) 2L else 1L
+        val baseXp = if (won) 140L else 70L
+        val basePassXp = if (won) 110L else 55L
+        val baseRankPts = RankCatalog.rankPointsForMatch(won, isDraw, eliminations)
+
+        val rewardCoins = if (isMythic) kotlin.math.round(baseCoins * com.example.game.MythicPerks.COIN_MULTIPLIER).toLong() else baseCoins
+        val rewardDiamonds = if (isMythic) {
+            baseDiamonds + if (won) com.example.game.MythicPerks.BONUS_WIN_DIAMONDS else com.example.game.MythicPerks.BONUS_OTHER_DIAMONDS
+        } else {
+            baseDiamonds
+        }
+        val gainXp = if (isMythic) kotlin.math.round(baseXp * com.example.game.MythicPerks.XP_MULTIPLIER).toLong() else baseXp
+        val gainPassXp = if (isMythic) kotlin.math.round(basePassXp * com.example.game.MythicPerks.XP_MULTIPLIER).toLong() else basePassXp
+        val gainRankPts = if (isMythic) kotlin.math.round(baseRankPts * com.example.game.MythicPerks.XP_MULTIPLIER).toLong() else baseRankPts
+
         val activeMonth = RankCatalog.currentMonthKey()
         val sameMonth = profile.rankMonth == activeMonth
         val updated = profile.copy(

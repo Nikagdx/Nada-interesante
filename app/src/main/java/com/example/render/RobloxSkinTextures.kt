@@ -378,6 +378,59 @@ class RobloxSkinTextures {
                 drawEyebrow(c, 206f, 94f, 152f, 92f, Color.argb(255, 62, 45, 36))
                 drawSmallMouth(c, 128f, 198f, happy = true)
             }
+            SilhouetteStyle.VOID_EMPEROR, SilhouetteStyle.NEON_PRINCE -> {
+                // Masked cosmic purple emperor / neon prince with glowing violet eyes
+                drawAnimeEye(c, cx = 78f, cy = 122f, w = 52f, h = 48f, irisTop = Color.argb(255, 104, 22, 210), irisBot = Color.argb(255, 224, 130, 255), lashColor = Color.argb(255, 20, 12, 34), glowing = true)
+                drawAnimeEye(c, cx = 178f, cy = 122f, w = 52f, h = 48f, irisTop = Color.argb(255, 104, 22, 210), irisBot = Color.argb(255, 224, 130, 255), lashColor = Color.argb(255, 20, 12, 34), glowing = true)
+                drawEyebrow(c, 46f, 84f, 108f, 94f, secondary)
+                drawEyebrow(c, 210f, 84f, 148f, 94f, secondary)
+                drawTacticalMask(c, s, accent)
+            }
+            SilhouetteStyle.DEMON_SAMURAI, SilhouetteStyle.CRIMSON_NINJA -> {
+                val masked = skin.silhouette == SilhouetteStyle.CRIMSON_NINJA
+                drawAnimeEye(c, cx = 78f, cy = if (masked) 122f else 132f, w = 52f, h = 48f, irisTop = Color.argb(255, 178, 8, 22), irisBot = Color.argb(255, 255, 76, 84), lashColor = Color.argb(255, 22, 8, 12), glowing = true)
+                drawAnimeEye(c, cx = 178f, cy = if (masked) 122f else 132f, w = 52f, h = 48f, irisTop = Color.argb(255, 178, 8, 22), irisBot = Color.argb(255, 255, 76, 84), lashColor = Color.argb(255, 22, 8, 12), glowing = true)
+                drawEyebrow(c, 46f, 84f, 108f, 94f, secondary)
+                drawEyebrow(c, 210f, 84f, 148f, 94f, secondary)
+                if (masked) {
+                    drawTacticalMask(c, s, secondary)
+                } else {
+                    val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = secondary; strokeWidth = 6f; strokeCap = Paint.Cap.ROUND }
+                    c.drawLine(38f, 152f, 58f, 166f, mark)
+                    c.drawLine(218f, 152f, 198f, 166f, mark)
+                    drawSmallMouth(c, 128f, 202f, smirk = true)
+                }
+            }
+            SilhouetteStyle.ANGEL_DIVINE, SilhouetteStyle.KING_CHAOS -> {
+                val isAngel = skin.silhouette == SilhouetteStyle.ANGEL_DIVINE
+                drawAnimeEye(c, cx = 78f, cy = 136f, w = 54f, h = 54f, irisTop = Color.argb(255, 196, 124, 14), irisBot = Color.argb(255, 255, 234, 118), lashColor = Color.argb(255, 26, 20, 14), glowing = true)
+                drawAnimeEye(c, cx = 178f, cy = 136f, w = 54f, h = 54f, irisTop = Color.argb(255, 196, 124, 14), irisBot = Color.argb(255, 255, 234, 118), lashColor = Color.argb(255, 26, 20, 14), glowing = true)
+                val browCol = if (isAngel) Color.argb(255, 218, 184, 96) else Color.argb(255, 28, 24, 34)
+                drawEyebrow(c, 48f, 90f, 106f, 96f, browCol)
+                drawEyebrow(c, 208f, 90f, 150f, 96f, browCol)
+                drawSmallMouth(c, 128f, 200f, smirk = !isAngel)
+            }
+            SilhouetteStyle.FROST_SPECTER, SilhouetteStyle.GALAXY_MASTER -> {
+                drawAnimeEye(c, cx = 78f, cy = 122f, w = 52f, h = 50f, irisTop = Color.argb(255, 12, 118, 232), irisBot = Color.argb(255, 140, 242, 255), lashColor = Color.argb(255, 16, 26, 44), glowing = true)
+                drawAnimeEye(c, cx = 178f, cy = 122f, w = 52f, h = 50f, irisTop = Color.argb(255, 12, 118, 232), irisBot = Color.argb(255, 140, 242, 255), lashColor = Color.argb(255, 16, 26, 44), glowing = true)
+                drawEyebrow(c, 48f, 86f, 106f, 94f, secondary)
+                drawEyebrow(c, 208f, 86f, 150f, 94f, secondary)
+                drawTacticalMask(c, s, accent)
+            }
+            SilhouetteStyle.SHADOW_REAPER -> {
+                drawAnimeEye(c, cx = 78f, cy = 122f, w = 52f, h = 48f, irisTop = Color.argb(255, 110, 20, 215), irisBot = Color.argb(255, 214, 124, 255), lashColor = Color.argb(255, 18, 12, 28), glowing = true)
+                drawAnimeEye(c, cx = 178f, cy = 122f, w = 52f, h = 48f, irisTop = Color.argb(255, 110, 20, 215), irisBot = Color.argb(255, 214, 124, 255), lashColor = Color.argb(255, 18, 12, 28), glowing = true)
+                drawEyebrow(c, 46f, 84f, 108f, 94f, Color.argb(255, 180, 96, 255))
+                drawEyebrow(c, 210f, 84f, 148f, 94f, Color.argb(255, 180, 96, 255))
+                drawTacticalMask(c, s, secondary)
+            }
+            SilhouetteStyle.DRAGON_TYRANT -> {
+                drawAnimeEye(c, cx = 78f, cy = 124f, w = 52f, h = 48f, irisTop = Color.argb(255, 28, 158, 18), irisBot = Color.argb(255, 168, 255, 86), lashColor = Color.argb(255, 14, 24, 16), glowing = true)
+                drawAnimeEye(c, cx = 178f, cy = 124f, w = 52f, h = 48f, irisTop = Color.argb(255, 28, 158, 18), irisBot = Color.argb(255, 168, 255, 86), lashColor = Color.argb(255, 14, 24, 16), glowing = true)
+                drawEyebrow(c, 46f, 84f, 108f, 94f, secondary)
+                drawEyebrow(c, 210f, 84f, 148f, 94f, secondary)
+                drawTacticalMask(c, s, secondary)
+            }
         }
 
         // Tiny subtle anime nose shadow dot
@@ -858,6 +911,90 @@ class RobloxSkinTextures {
                 fill.color = Color.WHITE
                 c.drawRect(114f, 0f, 142f, 210f, fill)
                 drawBeltWithBuckle(c, s, aCol, Color.WHITE)
+            }
+            SilhouetteStyle.VOID_EMPEROR, SilhouetteStyle.NEON_PRINCE -> {
+                fill.color = pCol
+                c.drawRect(0f, 0f, 256f, 256f, fill)
+                trim.color = sCol
+                trim.strokeWidth = 10f
+                c.drawLine(46f, 0f, 128f, 146f, trim)
+                c.drawLine(210f, 0f, 128f, 146f, trim)
+                fill.color = aCol
+                val core = Path().apply { moveTo(128f, 44f); lineTo(156f, 88f); lineTo(128f, 132f); lineTo(100f, 88f); close() }
+                c.drawPath(core, fill)
+                drawBeltWithBuckle(c, s, sCol, Color.argb(255, 224, 228, 240))
+            }
+            SilhouetteStyle.DEMON_SAMURAI, SilhouetteStyle.CRIMSON_NINJA -> {
+                fill.color = pCol
+                c.drawRect(0f, 0f, 256f, 256f, fill)
+                trim.color = sCol
+                trim.strokeWidth = 12f
+                c.drawLine(44f, 0f, 200f, 198f, trim)
+                c.drawLine(212f, 0f, 56f, 198f, trim)
+                fill.color = aCol
+                c.drawCircle(128f, 84f, 18f, fill)
+                drawBeltWithBuckle(c, s, sCol, Color.WHITE)
+            }
+            SilhouetteStyle.ANGEL_DIVINE -> {
+                fill.color = Color.argb(255, 248, 246, 252)
+                c.drawRect(0f, 0f, 256f, 256f, fill)
+                fill.color = sCol
+                val chest = Path().apply { moveTo(36f, 0f); lineTo(220f, 0f); lineTo(164f, 126f); lineTo(92f, 126f); close() }
+                c.drawPath(chest, fill)
+                fill.color = Color.WHITE
+                val gem = Path().apply { moveTo(128f, 34f); lineTo(150f, 70f); lineTo(128f, 106f); lineTo(106f, 70f); close() }
+                c.drawPath(gem, fill)
+                drawBeltWithBuckle(c, s, sCol, Color.WHITE)
+            }
+            SilhouetteStyle.FROST_SPECTER, SilhouetteStyle.GALAXY_MASTER -> {
+                fill.color = pCol
+                c.drawRect(0f, 0f, 256f, 256f, fill)
+                trim.color = sCol
+                trim.strokeWidth = 11f
+                c.drawLine(82f, 0f, 82f, 210f, trim)
+                c.drawLine(174f, 0f, 174f, 210f, trim)
+                fill.color = aCol
+                val star = Path().apply { moveTo(128f, 40f); lineTo(156f, 88f); lineTo(128f, 136f); lineTo(100f, 88f); close() }
+                c.drawPath(star, fill)
+                drawBeltWithBuckle(c, s, sCol, Color.WHITE)
+            }
+            SilhouetteStyle.KING_CHAOS -> {
+                fill.color = pCol
+                c.drawRect(0f, 0f, 256f, 256f, fill)
+                // Royal white fur collar at top
+                fill.color = Color.argb(255, 240, 242, 248)
+                c.drawRect(0f, 0f, 256f, 46f, fill)
+                trim.color = sCol
+                trim.strokeWidth = 12f
+                c.drawLine(46f, 42f, 128f, 152f, trim)
+                c.drawLine(210f, 42f, 128f, 152f, trim)
+                fill.color = aCol
+                c.drawCircle(128f, 92f, 18f, fill)
+                drawBeltWithBuckle(c, s, sCol, Color.WHITE)
+            }
+            SilhouetteStyle.SHADOW_REAPER -> {
+                fill.color = pCol
+                c.drawRect(0f, 0f, 256f, 256f, fill)
+                trim.color = sCol
+                trim.strokeWidth = 10f
+                c.drawLine(30f, 24f, 226f, 198f, trim)
+                c.drawLine(226f, 24f, 30f, 198f, trim)
+                fill.color = aCol
+                val sigil = Path().apply { moveTo(128f, 48f); lineTo(152f, 94f); lineTo(128f, 140f); lineTo(104f, 94f); close() }
+                c.drawPath(sigil, fill)
+                drawBeltWithBuckle(c, s, sCol, aCol)
+            }
+            SilhouetteStyle.DRAGON_TYRANT -> {
+                fill.color = pCol
+                c.drawRect(0f, 0f, 256f, 256f, fill)
+                trim.color = sCol
+                trim.strokeWidth = 11f
+                c.drawLine(34f, 20f, 128f, 134f, trim)
+                c.drawLine(222f, 20f, 128f, 134f, trim)
+                fill.color = aCol
+                val scale = Path().apply { moveTo(128f, 44f); lineTo(156f, 94f); lineTo(128f, 144f); lineTo(100f, 94f); close() }
+                c.drawPath(scale, fill)
+                drawBeltWithBuckle(c, s, sCol, Color.WHITE)
             }
         }
         return bmp

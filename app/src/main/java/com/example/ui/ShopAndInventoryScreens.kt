@@ -137,22 +137,23 @@ fun ShopScreen(
             LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (tab) {
                     0 -> items(
-                        SkinCatalog.all.filterNot { it.isFreeDefault }.sortedWith(compareByDescending<com.example.game.SkinDefinition> { it.rarity.sortOrder }.thenBy { it.defaultDiamondPrice }),
+                        SkinCatalog.all.filterNot { it.isFreeDefault }.sortedWith(compareBy<com.example.game.SkinDefinition> { it.rarity.sortOrder }.thenBy { it.defaultDiamondPrice }),
                         key = { it.id }
                     ) { s ->
                         val (_, diamonds) = effectivePrice(s.id, 0, s.defaultDiamondPrice)
                         val owned = s.id in profile.ownedSkinIds
                         val equipped = s.id == profile.equippedSkinId
+                        val mythicExtra = if (s.isMythic) " • +25 HP/+20 Esc/+6 Daño/+30%🪙" else ""
                         ShopRowCard(
                             name = s.name,
-                            subtitle = "${s.rarity.difficultyLabel} • ${s.ability.title}",
+                            subtitle = "${s.rarity.difficultyLabel} • ${s.ability.title}$mythicExtra",
                             accent = Color(s.rarity.colorHex),
                             rarity = s.rarity,
                             owned = owned,
                             equipped = equipped,
                             coins = 0,
                             diamonds = diamonds,
-                            diamondOnlyLabel = "SOLO DIAMANTES",
+                            diamondOnlyLabel = if (s.isMythic) "MÍTICA 💎" else "SOLO DIAMANTES",
                             emblem = { SkinEmblem(skin = s, size = 48.dp) },
                             onBuyCoins = {},
                             onBuyDiamonds = { onBuyItem("skin", s.id, 0, s.defaultDiamondPrice, true) },

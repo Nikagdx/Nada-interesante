@@ -143,8 +143,8 @@ service cloud.firestore {
              data.posX is number && data.posX >= -18.5 && data.posX <= 18.5 &&
              data.posZ is number && data.posZ >= -18.5 && data.posZ <= 18.5 &&
              data.yawDeg is number && data.yawDeg >= -360.0 && data.yawDeg <= 360.0 &&
-             data.hp is int && data.hp >= 0 && data.hp <= 100 &&
-             data.shield is int && data.shield >= 0 && data.shield <= 50 &&
+             data.hp is int && data.hp >= 0 && data.hp <= 150 &&
+             data.shield is int && data.shield >= 0 && data.shield <= 100 &&
              data.ammo is int && data.ammo >= 0 && data.ammo <= 18 &&
              data.seq is int && data.seq >= 0 &&
              data.lastShotAtMs is int && data.lastShotAtMs >= 0 &&
@@ -225,6 +225,7 @@ service cloud.firestore {
              data.diamonds is int && data.diamonds >= 0 &&
              data.maxUses is int && data.maxUses >= 1 &&
              data.usedCount is int && data.usedCount >= 0 &&
+             (!('audience' in data) || (data.audience in ['TODOS', 'MOD', 'ADMIN', 'OWNER'])) &&
              data.active is bool;
     }
 

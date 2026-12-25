@@ -126,6 +126,11 @@ private fun RarityEmblemFrame(
 ) {
     val shape = RoundedCornerShape(size * 0.28f)
     val borderColor = Color(rarity.colorHex)
+    val borderBrush = if (rarity == SkinRarity.MITICA) {
+        Brush.linearGradient(listOf(Color(0xFFFF7A1A), Color(0xFFFFE066), Color(0xFFB54CFF)))
+    } else {
+        Brush.linearGradient(listOf(borderColor.copy(alpha = 0.95f), borderColor.copy(alpha = 0.75f)))
+    }
     Box(
         modifier = modifier
             .size(size)
@@ -139,7 +144,7 @@ private fun RarityEmblemFrame(
                     )
                 )
             )
-            .border(1.5.dp, borderColor.copy(alpha = 0.90f), shape),
+            .border(if (rarity == SkinRarity.MITICA) 2.dp else 1.5.dp, borderBrush, shape),
         contentAlignment = Alignment.Center
     ) {
         // Diagonal subtle cyber sheen + corner rarity dot
@@ -357,6 +362,44 @@ fun SkinEmblem(
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.08f, w * 0.08f)
                     )
                 }
+                SilhouetteStyle.DEMON_SAMURAI, SilhouetteStyle.SHADOW_REAPER,
+                SilhouetteStyle.CRIMSON_NINJA, SilhouetteStyle.DRAGON_TYRANT -> {
+                    val leftHorn = Path().apply {
+                        moveTo(cx - w * 0.26f, h * 0.36f)
+                        lineTo(cx - w * 0.38f, h * 0.00f)
+                        lineTo(cx - w * 0.10f, h * 0.24f)
+                        close()
+                    }
+                    val rightHorn = Path().apply {
+                        moveTo(cx + w * 0.26f, h * 0.36f)
+                        lineTo(cx + w * 0.38f, h * 0.00f)
+                        lineTo(cx + w * 0.10f, h * 0.24f)
+                        close()
+                    }
+                    drawPath(leftHorn, secondary)
+                    drawPath(rightHorn, secondary)
+                }
+                SilhouetteStyle.ANGEL_DIVINE, SilhouetteStyle.GALAXY_MASTER -> {
+                    drawOval(
+                        color = if (skin.silhouette == SilhouetteStyle.ANGEL_DIVINE) secondary else accent,
+                        topLeft = Offset(cx - w * 0.32f, h * 0.03f),
+                        size = androidx.compose.ui.geometry.Size(w * 0.64f, h * 0.16f),
+                        style = Stroke(width = w * 0.06f)
+                    )
+                }
+                SilhouetteStyle.KING_CHAOS -> {
+                    val crown = Path().apply {
+                        moveTo(cx - w * 0.32f, h * 0.26f)
+                        lineTo(cx - w * 0.24f, h * 0.04f)
+                        lineTo(cx - w * 0.10f, h * 0.18f)
+                        lineTo(cx, h * -0.02f)
+                        lineTo(cx + w * 0.10f, h * 0.18f)
+                        lineTo(cx + w * 0.24f, h * 0.04f)
+                        lineTo(cx + w * 0.32f, h * 0.26f)
+                        close()
+                    }
+                    drawPath(crown, secondary)
+                }
                 else -> Unit
             }
 
@@ -407,7 +450,10 @@ fun SkinEmblem(
                     drawCircle(secondary, radius = w * 0.085f, center = Offset(cx - w * 0.13f, h * 0.54f))
                     drawLine(Color(0xFF3A1E3E), Offset(cx + w * 0.06f, h * 0.55f), Offset(cx + w * 0.20f, h * 0.51f), strokeWidth = w * 0.07f, cap = StrokeCap.Round)
                 }
-                SilhouetteStyle.SENPAI_DARK, SilhouetteStyle.DEMON_KING, SilhouetteStyle.TOXIC_PUNK -> {
+                SilhouetteStyle.SENPAI_DARK, SilhouetteStyle.DEMON_KING, SilhouetteStyle.TOXIC_PUNK,
+                SilhouetteStyle.VOID_EMPEROR, SilhouetteStyle.FROST_SPECTER, SilhouetteStyle.SHADOW_REAPER,
+                SilhouetteStyle.CRIMSON_NINJA, SilhouetteStyle.GALAXY_MASTER, SilhouetteStyle.DRAGON_TYRANT,
+                SilhouetteStyle.NEON_PRINCE -> {
                     drawCircle(secondary, radius = w * 0.075f, center = Offset(cx - w * 0.13f, h * 0.51f))
                     drawCircle(secondary, radius = w * 0.075f, center = Offset(cx + w * 0.13f, h * 0.51f))
                     drawRoundRect(
@@ -477,6 +523,16 @@ private fun skinMotifIcon(style: SilhouetteStyle): ImageVector = when (style) {
     SilhouetteStyle.SAKURA_WITCH -> Icons.Rounded.Star
     SilhouetteStyle.MECHA_TITAN -> Icons.Rounded.RocketLaunch
     SilhouetteStyle.TOXIC_PUNK -> Icons.Rounded.Science
+    SilhouetteStyle.VOID_EMPEROR -> Icons.Rounded.AutoAwesome
+    SilhouetteStyle.DEMON_SAMURAI -> Icons.Rounded.LocalFireDepartment
+    SilhouetteStyle.ANGEL_DIVINE -> Icons.Rounded.WbSunny
+    SilhouetteStyle.FROST_SPECTER -> Icons.Rounded.AcUnit
+    SilhouetteStyle.KING_CHAOS -> Icons.Rounded.WorkspacePremium
+    SilhouetteStyle.SHADOW_REAPER -> Icons.Rounded.NightlightRound
+    SilhouetteStyle.CRIMSON_NINJA -> Icons.Rounded.FlashOn
+    SilhouetteStyle.GALAXY_MASTER -> Icons.Rounded.Star
+    SilhouetteStyle.DRAGON_TYRANT -> Icons.Rounded.LocalFireDepartment
+    SilhouetteStyle.NEON_PRINCE -> Icons.Rounded.Bolt
 }
 
 @Composable

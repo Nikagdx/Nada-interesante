@@ -592,9 +592,11 @@ class EconomyRepository(
         coins: Long,
         diamonds: Long,
         skinId: String,
-        maxUses: Long
+        maxUses: Long,
+        audience: String = CodeAudience.TODOS
     ): Result<Unit> {
         val clean = code.trim().uppercase().filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(24)
+        val cleanAudience = CodeAudience.normalize(audience)
         val path = "redeem_codes/$clean"
         return try {
             if (!isCurrentUserAuthorizedOwner()) return Result.failure(SecurityException("Solo Owner."))
@@ -607,6 +609,7 @@ class EconomyRepository(
                         "coins" to coins.coerceAtLeast(0L),
                         "diamonds" to diamonds.coerceAtLeast(0L),
                         "skinId" to skinId.trim(),
+                        "audience" to cleanAudience,
                         "maxUses" to maxUses.coerceAtLeast(1L),
                         "usedCount" to 0L,
                         "active" to true,

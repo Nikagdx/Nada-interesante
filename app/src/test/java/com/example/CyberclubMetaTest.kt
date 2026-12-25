@@ -21,10 +21,11 @@ import org.junit.Test
 class CyberclubMetaTest {
 
     @Test
-    fun `all 24 roblox anime skins are unique with Ryu and Kami as only free starters`() {
-        assertEquals(24, SkinCatalog.all.size)
+    fun `all 34 roblox anime skins including 10 mythic skins are unique with Ryu and Kami as only free starters`() {
+        assertEquals(34, SkinCatalog.all.size)
         val uniqueSilhouettes = SkinCatalog.all.map { it.silhouette }.toSet()
-        assertEquals(24, uniqueSilhouettes.size)
+        assertEquals(34, uniqueSilhouettes.size)
+        assertEquals(10, SkinCatalog.all.count { it.rarity == SkinRarity.MITICA })
 
         val starters = SkinCatalog.all.filter { it.isFreeDefault }.map { it.id }.toSet()
         assertEquals(setOf("ryu", "kami"), starters)
@@ -34,7 +35,7 @@ class CyberclubMetaTest {
         val paidSkins = SkinCatalog.all.filterNot { it.isFreeDefault }
         assertTrue(paidSkins.all { it.defaultCoinPrice == 0 && it.defaultDiamondPrice > 0 })
 
-        // Verify difficulty curve: Común < Rara < Épica < Legendaria < Especial (Roja)
+        // Verify difficulty curve: Común < Rara < Épica < Legendaria < Especial < Mítica
         val maxComun = paidSkins.filter { it.rarity == SkinRarity.COMUN }.maxOf { it.defaultDiamondPrice }
         val minRara = paidSkins.filter { it.rarity == SkinRarity.RARA }.minOf { it.defaultDiamondPrice }
         val maxRara = paidSkins.filter { it.rarity == SkinRarity.RARA }.maxOf { it.defaultDiamondPrice }
@@ -43,10 +44,13 @@ class CyberclubMetaTest {
         val minLeg = paidSkins.filter { it.rarity == SkinRarity.LEGENDARIA }.minOf { it.defaultDiamondPrice }
         val maxLeg = paidSkins.filter { it.rarity == SkinRarity.LEGENDARIA }.maxOf { it.defaultDiamondPrice }
         val minEsp = paidSkins.filter { it.rarity == SkinRarity.ESPECIAL }.minOf { it.defaultDiamondPrice }
+        val maxEsp = paidSkins.filter { it.rarity == SkinRarity.ESPECIAL }.maxOf { it.defaultDiamondPrice }
+        val minMit = paidSkins.filter { it.rarity == SkinRarity.MITICA }.minOf { it.defaultDiamondPrice }
         assertTrue(maxComun < minRara)
         assertTrue(maxRara < minEpica)
         assertTrue(maxEpica < minLeg)
         assertTrue(maxLeg < minEsp)
+        assertTrue(maxEsp < minMit)
 
         // Legacy IDs still resolve cleanly
         assertEquals("izumi", SkinCatalog.byId("neon_drift").id)
@@ -417,5 +421,73 @@ class CyberclubMetaTest {
         assertEquals(20L, mergedExisting.matchesPlayed)
         assertTrue("shadow_girl" in mergedExisting.ownedSkinIds && "rayo_storm" in mergedExisting.ownedSkinIds)
     }
+
+    @Test
+    fun `mythic skins grant 125 hp 70 shield faster cooldown and boosted match rewards`() {
+        val simMythic = GameSimulation(
+            isBotMatch = true,
+            isHost = true,
+            localSkinId = "king_chaos",
+            localWeaponId = "pulse_rifle",
+            localSkinLevel = 1,
+            botDifficulty = BotDifficulty.FACIL
+        )
+        val snap = simMythic.snapshot()
+        assertEquals(125, snap.local.hp)
+        assertEquals(125, snap.local.maxHp)
+        assertEquals(70, snap.local.shield)
+        assertEquals(70, snap.local.maxShield)
+
+        // Same ability type should have shorter cooldown on Mythic skin than base skin
+        val normalSkin = SkinCatalog.byId("crimson_emperor") // SOLAR_AEGIS
+        val mythicSkin = SkinCatalog.byId("angel_divine")    // SOLAR_AEGIS + MITICA
+        assertTrue(
+            com.example.game.MythicPerks.effectiveCooldownSec(mythicSkin, 1) <
+                com.example.game.MythicPerks.effectiveCooldownSec(normalSkin, 1)
+        )
+
+        // Match rewards boosted (+30% coins, +2 win diamonds)
+        val start = PlayerProfile(
+            userId = "myth_u1",
+            equippedSkinId = "king_chaos",
+            ownedSkinIds = listOf("ryu", "kami", "king_chaos")
+        )
+        val afterWin = ProfileProgression.recordMatchEnd(
+            profile = start,
+            won = true,
+            isDraw = false,
+            hits = 10,
+            shots = 12,
+            eliminations = 2,
+            abilitiesUsed = 1,
+            dashesUsed = 2
+        )
+        assertEquals(600L + 182L, afterWin.coins)
+        assertEquals(45L + 10L, afterWin.diamonds)
+    }
+
+    @Test
+    fun `role based redeem code lists enforce mod admin owner and public hierarchy`() {
+        val byAudience = EconomyCatalog.defaultCodes.groupBy { com.example.data.CodeAudience.normalize(it.audience) }
+        assertTrue((byAudience[com.example.data.CodeAudience.TODOS]?.size ?: 0) >= 3)
+        assertTrue((byAudience[com.example.data.CodeAudience.MOD]?.size ?: 0) >= 3)
+        assertTrue((byAudience[com.example.data.CodeAudience.ADMIN]?.size ?: 0) >= 3)
+        assertTrue((byAudience[com.example.data.CodeAudience.OWNER]?.size ?: 0) >= 3)
+
+        val playerBadges = emptyList<com.example.data.PlayerBadge>()
+        val modBadges = listOf(com.example.data.PlayerBadge.MOD)
+        val adminBadges = listOf(com.example.data.PlayerBadge.ADMIN)
+        val ownerBadges = listOf(com.example.data.PlayerBadge.OWNER)
+
+        assertTrue(com.example.data.CodeAudience.canUse("TODOS", playerBadges, isOwnerSession = false))
+        assertFalse(com.example.data.CodeAudience.canUse("MOD", playerBadges, isOwnerSession = false))
+        assertTrue(com.example.data.CodeAudience.canUse("MOD", modBadges, isOwnerSession = false))
+        assertFalse(com.example.data.CodeAudience.canUse("ADMIN", modBadges, isOwnerSession = false))
+        assertTrue(com.example.data.CodeAudience.canUse("MOD", adminBadges, isOwnerSession = false))
+        assertTrue(com.example.data.CodeAudience.canUse("ADMIN", adminBadges, isOwnerSession = false))
+        assertFalse(com.example.data.CodeAudience.canUse("OWNER", adminBadges, isOwnerSession = false))
+        assertTrue(com.example.data.CodeAudience.canUse("OWNER", ownerBadges, isOwnerSession = true))
+    }
 }
+
 

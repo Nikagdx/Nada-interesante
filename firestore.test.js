@@ -411,3 +411,55 @@ test("Protected Owner itachigdx@gmail.com and delegated Owners have admin access
   await assertSucceeds(coOwnerDb.collection("owner_allowlist").doc(friendEmail).delete());
 });
 
+test("Mythic combat caps (HP 125, Shield 70) and audience redeem codes validate properly", async () => {
+  const hostDb = testEnv.authenticatedContext(HOST_UID, { email: "player@example.com", email_verified: true }).firestore();
+  const ownerDb = testEnv.authenticatedContext(OWNER_UID, { email: OWNER_EMAIL, email_verified: true }).firestore();
+  const past = new Date(Date.now() - 1000);
+
+  await assertSucceeds(hostDb.collection("duels").doc("mythic_duel").set({
+    hostId: HOST_UID,
+    hostName: "MythicHost",
+    guestId: "",
+    guestName: "",
+    memberUids: [HOST_UID],
+    code: "MYTH99",
+    status: "waiting",
+    roundNumber: 1,
+    maxRounds: 3,
+    hostScore: 0,
+    guestScore: 0,
+    roundEndsAtMs: 0,
+    winnerId: "",
+    arenaTheme: "NEON_GRID",
+    createdAt: past,
+    updatedAt: past,
+  }));
+
+  await assertSucceeds(hostDb.collection("duels").doc("mythic_duel").collection("players").doc(HOST_UID).set({
+    userId: HOST_UID,
+    memberUids: [HOST_UID],
+    displayName: "KingChaos",
+    posX: 0,
+    posZ: 10,
+    yawDeg: 0,
+    hp: 125,
+    shield: 70,
+    ammo: 12,
+    seq: 1,
+    lastShotAtMs: 0,
+    lastHitAtMs: 0,
+    lastDamage: 0,
+    shotsFired: 0,
+    shotsHit: 0,
+    updatedAt: past,
+  }));
+
+  await assertSucceeds(ownerDb.collection("redeem_codes").doc("MOD-TEST").set({
+    code: "MOD-TEST", coins: 800, diamonds: 60, skinId: "", audience: "MOD", maxUses: 10, usedCount: 0, active: true,
+  }));
+  await assertFails(ownerDb.collection("redeem_codes").doc("BAD-AUD").set({
+    code: "BAD-AUD", coins: 800, diamonds: 60, skinId: "", audience: "HACKER", maxUses: 10, usedCount: 0, active: true,
+  }));
+});
+
+

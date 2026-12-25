@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -29,7 +30,9 @@ import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ConfirmationNumber
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Group
@@ -66,16 +69,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.CodeAudience
 import com.example.data.OwnerAllowlistDoc
 import com.example.data.OwnerPolicy
 import com.example.data.PlayerBadge
 import com.example.data.PlayerProfile
+import com.example.data.RedeemCodeDoc
 import com.example.game.BotDifficulty
 import com.example.game.RankCatalog
 import com.example.game.SkinCatalog
@@ -144,20 +152,30 @@ fun ProfileScreen(
         }
     }
 
-    // Zero-permission Android Photo Picker copied to internal storage for permanent persistence
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+    val handlePickedUri: (Uri?) -> Unit = { uri ->
         if (uri != null) {
             savingAvatar = true
             scope.launch {
-                val res = AvatarStorage.saveFromGalleryUri(context, profile.userId, uri)
-                savingAvatar = false
-                res.onSuccess { localFileUri ->
-                    onUpdateAvatarUri(localFileUri)
-                }.onFailure { err ->
-                    onAvatarError(err.message ?: "No se pudo guardar la foto de la galería.")
+                try {
+                    val res = AvatarStorage.saveFromGalleryUri(context, profile.userId, uri)
+                    res.onSuccess { localFileUri ->
+                        onUpdateAvatarUri(localFileUri)
+                    }.onFailure { err ->
+                        onAvatarError(err.message ?: "No se pudo guardar la foto de la galería.")
+                    }
+                } finally {
+                    savingAvatar = false
                 }
             }
         }
+    }
+
+    // Zero-permission Android Photo Picker + GetContent fallback for devices without Photo Picker support
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        handlePickedUri(uri)
+    }
+    val contentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        handlePickedUri(uri)
     }
 
     CyberScreenShell(
@@ -199,13 +217,30 @@ fun ProfileScreen(
                             BadgeRow(badges)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedButton(
-                                    onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                    onClick = {
+                                        runCatching {
+                                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        }.onFailure {
+                                            runCatching { contentPicker.launch("image/*") }
+                                                .onFailure { onAvatarError("No se pudo abrir el selector de galería.") }
+                                        }
+                                    },
                                     enabled = !savingAvatar,
                                     modifier = Modifier.height(48.dp).testTag("profile_pick_avatar_button")
                                 ) {
                                     Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = CyberCyan, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.size(4.dp))
                                     Text(if (savingAvatar) "GUARDANDO..." else "GALERÍA", color = CyberCyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        runCatching { contentPicker.launch("image/*") }
+                                            .onFailure { onAvatarError("No se encontró un selector de imágenes.") }
+                                    },
+                                    enabled = !savingAvatar,
+                                    modifier = Modifier.height(48.dp).testTag("profile_pick_file_button")
+                                ) {
+                                    Icon(Icons.Rounded.FolderOpen, contentDescription = "Elegir archivo de imagen", tint = TacticalAmber, modifier = Modifier.size(16.dp))
                                 }
                                 if (profile.avatarUri.isNotBlank()) {
                                     OutlinedButton(
@@ -422,12 +457,14 @@ fun OwnerPanelScreen(
     badges: List<PlayerBadge>,
     users: List<PlayerProfile>,
     allowlistedOwners: List<OwnerAllowlistDoc>,
+    redeemCodes: List<RedeemCodeDoc> = emptyList(),
     isProtectedOwnerSession: Boolean,
     statusMessage: String?,
     onRefreshUsers: () -> Unit,
     onGiftCurrency: (targetUid: String, coins: Long, diamonds: Long) -> Unit,
     onSendGiftMail: (targetUid: String, title: String, coins: Long, diamonds: Long, skinId: String) -> Unit,
-    onCreateCode: (code: String, coins: Long, diamonds: Long, skinId: String, maxUses: Long) -> Unit,
+    onCreateCode: (code: String, coins: Long, diamonds: Long, skinId: String, maxUses: Long, audience: String) -> Unit,
+    onRedeemCode: (String) -> Unit = {},
     onPublishEvent: (title: String, desc: String, coins: Int, diamonds: Int, skinId: String) -> Unit,
     onOverridePrice: (itemId: String, coins: Int, diamonds: Int) -> Unit,
     onBoostPass: (targetUid: String, tier: Int) -> Unit,
@@ -440,6 +477,7 @@ fun OwnerPanelScreen(
     onDismissMessage: () -> Unit
 ) {
     BackHandler(onBack = onBack)
+    val clipboard = LocalClipboardManager.current
     var tab by remember { mutableIntStateOf(0) }
     val tabs = listOf(
         "REGALOS" to Icons.Rounded.CardGiftcard,
@@ -451,19 +489,21 @@ fun OwnerPanelScreen(
     var targetUid by remember { mutableStateOf(profile.userId) }
     var coinAmt by remember { mutableStateOf("2500") }
     var diamondAmt by remember { mutableStateOf("250") }
-    var skinIdInput by remember { mutableStateOf("senpai_dark") }
+    var skinIdInput by remember { mutableStateOf("king_chaos") }
     var passTierInput by remember { mutableStateOf("10") }
     var ownerEmailInput by remember { mutableStateOf("") }
     var ownerUidInput by remember { mutableStateOf("") }
 
     var codeText by remember { mutableStateOf("OWNER2026") }
     var maxUsesText by remember { mutableStateOf("100") }
+    var codeAudienceInput by remember { mutableStateOf(CodeAudience.OWNER) }
+    var codeListFilter by remember { mutableStateOf("ALL") }
 
     var eventTitle by remember { mutableStateOf("Torneo Relámpago") }
     var eventDesc by remember { mutableStateOf("Reclama tu premio especial del evento.") }
-    var priceItemId by remember { mutableStateOf("senpai_dark") }
+    var priceItemId by remember { mutableStateOf("king_chaos") }
     var priceCoins by remember { mutableStateOf("9000") }
-    var priceDiamonds by remember { mutableStateOf("600") }
+    var priceDiamonds by remember { mutableStateOf("6500") }
 
     CyberScreenShell(
         title = "PANEL OWNER • ADMINISTRACIÓN",
@@ -526,19 +566,163 @@ fun OwnerPanelScreen(
                         }
                     }
                 }
-                1 -> Surface(shape = RoundedCornerShape(14.dp), color = ArenaSurface.copy(alpha = 0.92f), modifier = Modifier.fillMaxSize()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedTextField(codeText, { codeText = it.uppercase() }, label = { Text("Código") }, singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(maxUsesText, { maxUsesText = it.filter(Char::isDigit) }, label = { Text("Usos máx.") }, singleLine = true, modifier = Modifier.weight(0.7f))
+                1 -> {
+                    val filteredCodes = remember(redeemCodes, codeListFilter) {
+                        if (codeListFilter == "ALL") redeemCodes
+                        else redeemCodes.filter { CodeAudience.normalize(it.audience) == codeListFilter }
+                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item(key = "owner_create_code_form") {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = ArenaSurface.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, ArenaOutline),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        OutlinedTextField(codeText, { codeText = it.uppercase() }, label = { Text("Código") }, singleLine = true, modifier = Modifier.weight(1f))
+                                        OutlinedTextField(maxUsesText, { maxUsesText = it.filter(Char::isDigit) }, label = { Text("Usos máx.") }, singleLine = true, modifier = Modifier.weight(0.7f))
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        OutlinedTextField(coinAmt, { coinAmt = it.filter(Char::isDigit) }, label = { Text("Monedas") }, singleLine = true, modifier = Modifier.weight(1f))
+                                        OutlinedTextField(diamondAmt, { diamondAmt = it.filter(Char::isDigit) }, label = { Text("Diamantes") }, singleLine = true, modifier = Modifier.weight(1f))
+                                        OutlinedTextField(skinIdInput, { skinIdInput = it.trim() }, label = { Text("Skin ID") }, singleLine = true, modifier = Modifier.weight(1f))
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Rango:", color = MutedIce, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                        CodeAudience.ALL.forEach { aud ->
+                                            val sel = codeAudienceInput == aud
+                                            val audColor = when (aud) {
+                                                CodeAudience.OWNER -> TacticalAmber
+                                                CodeAudience.ADMIN -> Color(PlayerBadge.ADMIN.colorHex)
+                                                CodeAudience.MOD -> Color(PlayerBadge.MOD.colorHex)
+                                                else -> CyberCyan
+                                            }
+                                            Surface(
+                                                onClick = { codeAudienceInput = aud },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (sel) audColor else ArenaSurfaceElevated,
+                                                border = BorderStroke(1.dp, if (sel) audColor else ArenaOutline),
+                                                modifier = Modifier.weight(1f).height(48.dp)
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                                    Text(aud, color = if (sel) ObsidianBg else audColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Button(
+                                        onClick = {
+                                            onCreateCode(
+                                                codeText,
+                                                coinAmt.toLongOrNull() ?: 0L,
+                                                diamondAmt.toLongOrNull() ?: 0L,
+                                                skinIdInput,
+                                                maxUsesText.toLongOrNull() ?: 100L,
+                                                codeAudienceInput
+                                            )
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber, contentColor = ObsidianBg),
+                                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("owner_create_code_button")
+                                    ) {
+                                        Text("CREAR CÓDIGO ($codeAudienceInput)", fontWeight = FontWeight.Black)
+                                    }
+                                }
+                            }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedTextField(coinAmt, { coinAmt = it.filter(Char::isDigit) }, label = { Text("Monedas") }, singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(diamondAmt, { diamondAmt = it.filter(Char::isDigit) }, label = { Text("Diamantes") }, singleLine = true, modifier = Modifier.weight(1f))
-                            OutlinedTextField(skinIdInput, { skinIdInput = it.trim() }, label = { Text("Skin ID") }, singleLine = true, modifier = Modifier.weight(1f))
+
+                        item(key = "owner_code_list_filters") {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    "LISTAS DE CÓDIGOS POR RANGO (MOD • ADMIN • OWNER • TODOS)",
+                                    color = TacticalAmber,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    listOf("ALL" to "TODAS", CodeAudience.MOD to "MOD", CodeAudience.ADMIN to "ADMIN", CodeAudience.OWNER to "OWNER", CodeAudience.TODOS to "TODOS")
+                                        .forEach { (key, label) ->
+                                            val sel = codeListFilter == key
+                                            Surface(
+                                                onClick = { codeListFilter = key },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (sel) CyberCyan else ArenaSurfaceElevated,
+                                                border = BorderStroke(1.dp, if (sel) CyberCyan else ArenaOutline),
+                                                modifier = Modifier.weight(1f).height(48.dp)
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                                    Text(label, color = if (sel) ObsidianBg else IceText, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, maxLines = 1)
+                                                }
+                                            }
+                                        }
+                                }
+                            }
                         }
-                        Button(onClick = { onCreateCode(codeText, coinAmt.toLongOrNull() ?: 0L, diamondAmt.toLongOrNull() ?: 0L, skinIdInput, maxUsesText.toLongOrNull() ?: 100L) }, colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber, contentColor = ObsidianBg), modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                            Text("CREAR CÓDIGO DE CANJE", fontWeight = FontWeight.Black)
+
+                        items(filteredCodes, key = { "owner_code_${it.code}" }) { c ->
+                            val normAud = CodeAudience.normalize(c.audience)
+                            val audColor = when (normAud) {
+                                CodeAudience.OWNER -> TacticalAmber
+                                CodeAudience.ADMIN -> Color(PlayerBadge.ADMIN.colorHex)
+                                CodeAudience.MOD -> Color(PlayerBadge.MOD.colorHex)
+                                else -> CyberCyan
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ArenaSurface.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, audColor.copy(alpha = 0.7f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Surface(shape = RoundedCornerShape(6.dp), color = audColor.copy(alpha = 0.2f), border = BorderStroke(1.dp, audColor)) {
+                                                Text(normAud, color = audColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                            }
+                                            Text(c.code, color = IceText, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Text(c.description, color = MutedIce, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val bonus = buildString {
+                                            if (c.coins > 0) append("${c.coins}🪙 ")
+                                            if (c.diamonds > 0) append("${c.diamonds}💎 ")
+                                            if (c.skinId.isNotBlank()) append("Skin: ${SkinCatalog.byId(c.skinId).name}")
+                                        }
+                                        if (bonus.isNotBlank()) {
+                                            Text(bonus, color = ShieldMint, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        OutlinedButton(
+                                            onClick = { clipboard.setText(AnnotatedString(c.code)) },
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copiar ${c.code}", tint = CyberCyan, modifier = Modifier.size(16.dp))
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onCreateCode(c.code, c.coins, c.diamonds, c.skinId, c.maxUses.coerceAtLeast(100L), normAud) },
+                                            border = BorderStroke(1.dp, audColor),
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
+                                            Text("NUBE", color = audColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                        }
+                                        Button(
+                                            onClick = { onRedeemCode(c.code) },
+                                            colors = ButtonDefaults.buttonColors(containerColor = audColor, contentColor = ObsidianBg),
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
+                                            Text("CANJEAR", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -752,6 +936,20 @@ fun OwnerPanelScreen(
                                             ) {
                                                 Text("DAR OWNER", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
                                             }
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onToggleBadge(u.userId, PlayerBadge.MOD) },
+                                            border = BorderStroke(1.dp, if (PlayerBadge.MOD.name in u.badges) Color(PlayerBadge.MOD.colorHex) else ArenaOutline),
+                                            modifier = Modifier.height(48.dp).testTag("toggle_mod_${u.userId}")
+                                        ) {
+                                            Text("MOD", color = Color(PlayerBadge.MOD.colorHex), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onToggleBadge(u.userId, PlayerBadge.ADMIN) },
+                                            border = BorderStroke(1.dp, if (PlayerBadge.ADMIN.name in u.badges) Color(PlayerBadge.ADMIN.colorHex) else ArenaOutline),
+                                            modifier = Modifier.height(48.dp).testTag("toggle_admin_${u.userId}")
+                                        ) {
+                                            Text("ADMIN", color = Color(PlayerBadge.ADMIN.colorHex), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
                                         }
                                         OutlinedButton(onClick = { onToggleBadge(u.userId, PlayerBadge.CREADOR) }, modifier = Modifier.height(48.dp)) {
                                             Text("CREADOR", color = VoidPurple, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)

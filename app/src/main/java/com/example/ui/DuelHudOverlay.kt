@@ -476,9 +476,10 @@ private fun FighterVitalsCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
-                    text = "${actor.name} • ${skin.name}",
+                    text = if (skin.isMythic) "${actor.name} • ${skin.name} ★MÍTICA" else "${actor.name} • ${skin.name}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = IceText,
+                    color = if (skin.isMythic) Color(skin.rarity.colorHex) else IceText,
+                    fontWeight = if (skin.isMythic) FontWeight.Bold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -489,7 +490,7 @@ private fun FighterVitalsCard(
                 BadgeRow(badges = parsedBadges)
             }
             Box(modifier = Modifier.fillMaxWidth().height(if (compact) 6.dp else 8.dp).background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(4.dp))) {
-                val hpFrac = (actor.hp.toFloat() / ArenaConfig.MAX_HP).coerceIn(0f, 1f)
+                val hpFrac = (actor.hp.toFloat() / actor.maxHp.coerceAtLeast(1)).coerceIn(0f, 1f)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(hpFrac)
@@ -499,7 +500,7 @@ private fun FighterVitalsCard(
                 )
             }
             Box(modifier = Modifier.fillMaxWidth(0.75f).height(3.dp).background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(2.dp))) {
-                val shFrac = (actor.shield.toFloat() / ArenaConfig.MAX_SHIELD).coerceIn(0f, 1f)
+                val shFrac = (actor.shield.toFloat() / actor.maxShield.coerceAtLeast(1)).coerceIn(0f, 1f)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(shFrac)
@@ -675,8 +676,9 @@ private fun ActionCluster(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (!abilityReady) {
+                        val effectiveCd = com.example.game.MythicPerks.effectiveCooldownSec(skin, 1).coerceAtLeast(0.5f)
                         Canvas(modifier = Modifier.fillMaxSize().padding(3.dp)) {
-                            val frac = (1f - local.abilityCooldown / skin.ability.cooldownSec).coerceIn(0f, 1f)
+                            val frac = (1f - local.abilityCooldown / effectiveCd).coerceIn(0f, 1f)
                             drawArc(abilityColor.copy(alpha = 0.75f), -90f, 360f * frac, false, style = Stroke(4f, cap = StrokeCap.Round))
                         }
                     }
@@ -802,7 +804,19 @@ private fun MatchSummaryOverlay(
     onExitToLobby: () -> Unit
 ) {
     val won = snapshot.localScore > snapshot.opponentScore
-    val accent = if (won) TacticalAmber else if (snapshot.localScore == snapshot.opponentScore) CyberCyan else CyberMagenta
+    val isDraw = snapshot.localScore == snapshot.opponentScore
+    val localSkin = remember(snapshot.local.equippedSkinId) { SkinCatalog.byId(snapshot.local.equippedSkinId) }
+    val rewardSummary = remember(won, isDraw, localSkin.isMythic) {
+        when {
+            won && localSkin.isMythic -> "+182🪙 • +10💎 • +138 XP Pase (Bono Mítica)"
+            won -> "+140🪙 • +8💎 • +110 XP Pase"
+            isDraw && localSkin.isMythic -> "+91🪙 • +3💎 • +69 XP Pase (Bono Mítica)"
+            isDraw -> "+70🪙 • +2💎 • +55 XP Pase"
+            localSkin.isMythic -> "+59🪙 • +2💎 • +69 XP Pase (Bono Mítica)"
+            else -> "+45🪙 • +1💎 • +55 XP Pase"
+        }
+    }
+    val accent = if (won) TacticalAmber else if (isDraw) CyberCyan else CyberMagenta
     val accuracy = if (snapshot.local.shotsFired <= 0) 0 else ((snapshot.local.shotsHit.toFloat() / snapshot.local.shotsFired) * 100f).toInt().coerceIn(0, 100)
 
     Box(modifier = Modifier.fillMaxSize().background(ObsidianBg.copy(alpha = 0.80f)), contentAlignment = Alignment.Center) {
@@ -810,7 +824,7 @@ private fun MatchSummaryOverlay(
             Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(snapshot.winnerLabel.ifBlank { stringResource(R.string.match_over) }, style = MaterialTheme.typography.displaySmall, color = accent, fontWeight = FontWeight.Black)
                 Text("${snapshot.localScore} — ${snapshot.opponentScore}", style = MaterialTheme.typography.headlineMedium, color = IceText)
-                Text(if (won) "+450 monedas • +20 diamantes • +150 XP Pase" else "+180 monedas • +5 diamantes • +90 XP Pase", style = MaterialTheme.typography.labelMedium, color = ShieldMint)
+                Text(rewardSummary, style = MaterialTheme.typography.labelMedium, color = ShieldMint, fontWeight = FontWeight.Bold)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     StatColumn(stringResource(R.string.stat_accuracy), "$accuracy%")
                     StatColumn(stringResource(R.string.stat_hits), "${snapshot.local.shotsHit}/${snapshot.local.shotsFired}")
