@@ -24,16 +24,30 @@ jobs:
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" "extras;google;m2repository" "extras;android;m2repository" || true
 
+      - name: Restore cached debug keystore (if needed)
+        uses: actions/cache@v4
+        with:
+          path: .ci-keystore
+          key: cyberclub-debug-keystore-v1
+
       - name: Prepare debug keystore
         run: |
+          mkdir -p .ci-keystore
           if [ -f debug.keystore.base64 ]; then
+            echo "Restoring debug.keystore from debug.keystore.base64"
             base64 -d debug.keystore.base64 > debug.keystore
-          elif [ ! -f debug.keystore ]; then
+          elif [ -f .ci-keystore/debug.keystore ]; then
+            echo "Restoring stable cached debug.keystore"
+            cp .ci-keystore/debug.keystore debug.keystore
+          else
+            echo "Generating new stable debug.keystore (will be cached for future builds)"
             keytool -genkeypair -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
+            cp debug.keystore .ci-keystore/debug.keystore
           fi
+          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
 
       - name: Ensure google-services.json and .env exist
         run: |
