@@ -35,6 +35,59 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Ensure google-services.json exists
+        run: |
+          mkdir -p app
+          cat << 'EOF' > app/google-services.json
+          {
+            "project_info": {
+              "project_number": "872784324534",
+              "project_id": "gen-lang-client-0152675453",
+              "storage_bucket": "gen-lang-client-0152675453.firebasestorage.app"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:872784324534:android:abca73ea21ae98b7b08317",
+                  "android_client_info": {
+                    "package_name": "com.aistudio.cyberclub.clashx"
+                  }
+                },
+                "oauth_client": [
+                  {
+                    "client_id": "872784324534-5hl7tcn8uamnh68evrsqejr3nem0jn40.apps.googleusercontent.com",
+                    "client_type": 1,
+                    "android_info": {
+                      "package_name": "com.aistudio.cyberclub.clashx",
+                      "certificate_hash": "5a0792f502dd77028afdf331ddfa6666786a6585"
+                    }
+                  },
+                  {
+                    "client_id": "872784324534-fmsm5fk067faoua9csde064iif1qufae.apps.googleusercontent.com",
+                    "client_type": 3
+                  }
+                ],
+                "api_key": [
+                  {
+                    "current_key": "AIzaSyCgEMrQqgSNF606Zmh_Wgs4UBupuQbOXBM"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": [
+                      {
+                        "client_id": "872784324534-fmsm5fk067faoua9csde064iif1qufae.apps.googleusercontent.com",
+                        "client_type": 3
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          EOF
+
       - name: Create .env for Secrets plugin
         run: |
           echo "GEMINI_API_KEY=" > .env
