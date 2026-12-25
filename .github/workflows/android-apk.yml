@@ -78,6 +78,14 @@ jobs:
                     }
                   },
                   {
+                    "client_id": "872784324534-so9dpdchlc1p208dopnc6d7p8aav0tf7.apps.googleusercontent.com",
+                    "client_type": 1,
+                    "android_info": {
+                      "package_name": "com.aistudio.cyberclub.clashx",
+                      "certificate_hash": "3df1b792859f7c2659801138b12be2d83a769cac"
+                    }
+                  },
+                  {
                     "client_id": "872784324534-fmsm5fk067faoua9csde064iif1qufae.apps.googleusercontent.com",
                     "client_type": 3
                   }
