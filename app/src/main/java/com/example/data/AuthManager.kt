@@ -60,8 +60,7 @@ fun attemptAutoSignIn(
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
-        onUnauthenticated()
-        return
+        "872784324534-fmsm5fk067faoua9csde064iif1qufae.apps.googleusercontent.com"
     }
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
@@ -108,8 +107,7 @@ fun onGoogleSignInClicked(
     val clientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
-        onAuthError("Google Sign-In configuration missing.")
-        return
+        "872784324534-fmsm5fk067faoua9csde064iif1qufae.apps.googleusercontent.com"
     }
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder()
