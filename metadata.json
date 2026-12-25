@@ -1,0 +1,6 @@
+{
+  "name": "Cyberclub Duel",
+  "description": "Arena PvP 3D con OpenGL ES, HUD táctico horizontal y sincronización en tiempo real con Firebase Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

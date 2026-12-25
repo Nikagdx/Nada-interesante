@@ -1,0 +1,223 @@
+{
+  "entities": {
+    "DuelRoom": {
+      "title": "DuelRoom",
+      "description": "PvP duel room synchronizing match lifecycle, scores, round timer deadline, and arena theme.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string", "description": "Firebase Auth UID of the room creator (immutable)." },
+        "hostName": { "type": "string", "description": "Display callsign of the host (1-32 chars)." },
+        "guestId": { "type": "string", "description": "Firebase Auth UID of the joining player, or empty while waiting." },
+        "guestName": { "type": "string", "description": "Display callsign of the guest (0-32 chars)." },
+        "memberUids": { "type": "array", "description": "Bounded list (1-2) of participant UIDs." },
+        "code": { "type": "string", "description": "6-character uppercase room code." },
+        "status": { "type": "string", "enum": ["waiting", "playing", "round_end", "finished"] },
+        "roundNumber": { "type": "integer", "description": "Current round index (1-5)." },
+        "maxRounds": { "type": "integer", "enum": [3, 5] },
+        "hostScore": { "type": "integer", "description": "Rounds won by host (0-5)." },
+        "guestScore": { "type": "integer", "description": "Rounds won by guest (0-5)." },
+        "roundEndsAtMs": { "type": "integer", "description": "Epoch milliseconds deadline for current round." },
+        "winnerId": { "type": "string", "description": "Winning player UID, 'draw', or empty while active." },
+        "arenaTheme": { "type": "string", "enum": ["NEON_GRID", "SOLAR_RIFT", "VOID_CORE"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "hostId", "hostName", "guestId", "guestName", "memberUids", "code",
+        "status", "roundNumber", "maxRounds", "hostScore", "guestScore",
+        "roundEndsAtMs", "winnerId", "arenaTheme", "createdAt", "updatedAt"
+      ]
+    },
+    "PlayerCombatState": {
+      "title": "PlayerCombatState",
+      "description": "High-frequency player transform, vitals, and shot/hit feedback telemetry inside a duel.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID (matches playerId)." },
+        "memberUids": { "type": "array", "description": "Denormalized duel participants (1-2) for rule evaluation without parent get()." },
+        "displayName": { "type": "string", "description": "Player callsign (1-32 chars)." },
+        "posX": { "type": "number", "description": "Arena X coordinate (-18..18)." },
+        "posZ": { "type": "number", "description": "Arena Z coordinate (-18..18)." },
+        "yawDeg": { "type": "number", "description": "Facing yaw in degrees (-360..360)." },
+        "hp": { "type": "integer", "description": "Current health (0..100)." },
+        "shield": { "type": "integer", "description": "Current shield (0..50)." },
+        "ammo": { "type": "integer", "description": "Current magazine ammo (0..12)." },
+        "seq": { "type": "integer", "description": "Monotonic update sequence counter." },
+        "lastShotAtMs": { "type": "integer", "description": "Epoch ms of last fired bolt." },
+        "lastHitAtMs": { "type": "integer", "description": "Epoch ms of last hit taken." },
+        "lastDamage": { "type": "integer", "description": "Damage of last hit (0..100)." },
+        "shotsFired": { "type": "integer", "description": "Cumulative shots fired this match." },
+        "shotsHit": { "type": "integer", "description": "Cumulative shots landed this match." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId", "memberUids", "displayName", "posX", "posZ", "yawDeg",
+        "hp", "shield", "ammo", "seq", "lastShotAtMs", "lastHitAtMs",
+        "lastDamage", "shotsFired", "shotsHit", "updatedAt"
+      ]
+    },
+    "UserStats": {
+      "title": "UserStats",
+      "description": "Private player career statistics summary.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "wins": { "type": "integer" },
+        "losses": { "type": "integer" },
+        "draws": { "type": "integer" },
+        "totalHits": { "type": "integer" },
+        "totalShots": { "type": "integer" },
+        "currentStreak": { "type": "integer" },
+        "bestStreak": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "wins", "losses", "draws", "totalHits",
+        "totalShots", "currentStreak", "bestStreak", "createdAt", "updatedAt"
+      ]
+    },
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Persistent Cyberclub player profile, inventory, battle pass progress, badges, and gameplay settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "avatarUri": { "type": "string" },
+        "level": { "type": "integer" },
+        "xp": { "type": "integer" },
+        "coins": { "type": "integer" },
+        "diamonds": { "type": "integer" },
+        "passTier": { "type": "integer" },
+        "passXp": { "type": "integer" },
+        "passPremium": { "type": "boolean" },
+        "equippedSkinId": { "type": "string" },
+        "equippedWeaponId": { "type": "string" },
+        "equippedAccessoryId": { "type": "string" },
+        "ownedSkinIds": { "type": "array" },
+        "ownedWeaponIds": { "type": "array" },
+        "ownedAccessoryIds": { "type": "array" },
+        "claimedPassTiers": { "type": "array" },
+        "claimedMissionIds": { "type": "array" },
+        "claimedEventIds": { "type": "array" },
+        "redeemedCodes": { "type": "array" },
+        "badges": { "type": "array" },
+        "wins": { "type": "integer" },
+        "losses": { "type": "integer" },
+        "draws": { "type": "integer" },
+        "matchesPlayed": { "type": "integer" },
+        "eliminations": { "type": "integer" },
+        "totalShots": { "type": "integer" },
+        "totalHits": { "type": "integer" },
+        "abilitiesUsed": { "type": "integer" },
+        "dashesUsed": { "type": "integer" },
+        "creatorRewardClaimed": { "type": "boolean" },
+        "aimAssistStrength": { "type": "number" },
+        "aimSensitivity": { "type": "number" },
+        "botDifficulty": { "type": "string", "enum": ["FACIL", "NORMAL", "DIFICIL"] },
+        "banned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "coins", "diamonds", "level", "passTier", "updatedAt"]
+    },
+    "MailMessage": {
+      "title": "MailMessage",
+      "description": "In-game reward mail delivered by the verified Owner.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "senderName": { "type": "string" },
+        "coins": { "type": "integer" },
+        "diamonds": { "type": "integer" },
+        "skinId": { "type": "string" },
+        "weaponId": { "type": "string" },
+        "accessoryId": { "type": "string" },
+        "claimed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "claimed", "createdAt"]
+    },
+    "RedeemCode": {
+      "title": "RedeemCode",
+      "description": "Configurable redeem code managed by the verified Owner.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "description": { "type": "string" },
+        "coins": { "type": "integer" },
+        "diamonds": { "type": "integer" },
+        "skinId": { "type": "string" },
+        "maxUses": { "type": "integer" },
+        "usedCount": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "coins", "diamonds", "maxUses", "usedCount", "active"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Live game event configured by the verified Owner.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "badgeText": { "type": "string" },
+        "coinReward": { "type": "integer" },
+        "diamondReward": { "type": "integer" },
+        "skinRewardId": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "active"]
+    },
+    "ShopPriceOverride": {
+      "title": "ShopPriceOverride",
+      "description": "Configurable item price override managed by the verified Owner.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "coinPrice": { "type": "integer" },
+        "diamondPrice": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "coinPrice", "diamondPrice", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/duels/{duelId}": {
+      "schema": { "$ref": "#/entities/DuelRoom" },
+      "description": "PvP duel rooms visible to members and open matchmaking rooms waiting for a guest."
+    },
+    "/duels/{duelId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/PlayerCombatState" },
+      "description": "Denormalized player telemetry synced during an active duel."
+    },
+    "/users/{userId}/stats/{statId}": {
+      "schema": { "$ref": "#/entities/UserStats" },
+      "description": "Per-user career stats scoped strictly to the owning UID."
+    },
+    "/user_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "User-owned profile document; verified Owner can list and moderate badges, bans, currencies, and pass tier."
+    },
+    "/users/{userId}/mail/{mailId}": {
+      "schema": { "$ref": "#/entities/MailMessage" },
+      "description": "Claimable reward mail sent by verified Owner."
+    },
+    "/redeem_codes/{code}": {
+      "schema": { "$ref": "#/entities/RedeemCode" },
+      "description": "Redeemable codes; created/deleted by verified Owner, redeemed atomically by signed-in users."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Live promotional events managed by verified Owner."
+    },
+    "/shop_overrides/{itemId}": {
+      "schema": { "$ref": "#/entities/ShopPriceOverride" },
+      "description": "Dynamic shop price overrides managed by verified Owner."
+    }
+  }
+}
