@@ -10,6 +10,7 @@ import com.example.data.EconomyRepository
 import com.example.data.EventDoc
 import com.example.data.LocalProfileStore
 import com.example.data.MailMessageDoc
+import com.example.data.OwnerAllowlistDoc
 import com.example.data.OwnerPolicy
 import com.example.data.PlayerBadge
 import com.example.data.PlayerCombatDoc
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -108,19 +110,50 @@ class CyberDuelViewModel(
     isEmailVerified: Boolean = false
 ) : ViewModel() {
 
-    /**
-     * Immutable for the lifetime of the authenticated session — switching screens, modes,
-     * skins, or editing the display name can NEVER strip Owner permissions.
-     */
-    val isOwnerSession: Boolean = !isGuestMode && OwnerPolicy.isVerifiedOwner(authEmail, isEmailVerified)
+    private val sessionEmail: String = OwnerPolicy.normalizeEmail(authEmail)
+    private val sessionEmailVerified: Boolean = isEmailVerified
+
+    val isProtectedOwnerSession: Boolean =
+        !isGuestMode && OwnerPolicy.isProtectedOwnerEmail(authEmail, isEmailVerified)
+
+    private val _isAllowlistedOwner = MutableStateFlow(isProtectedOwnerSession)
 
     private val defaultName = initialDisplayName.trim().ifBlank { if (isGuestMode) "Invitado" else "CyberPlayer" }.take(24)
 
     private val _profile = MutableStateFlow(
-        localStore?.loadProfile(currentUserId, defaultName)
-            ?: PlayerProfile(userId = currentUserId, displayName = defaultName)
+        (localStore?.loadProfile(currentUserId, defaultName)
+            ?: PlayerProfile(userId = currentUserId, displayName = defaultName))
+            .let { loaded ->
+                if (sessionEmailVerified && sessionEmail.isNotBlank() && loaded.email.isBlank()) {
+                    loaded.copy(email = sessionEmail)
+                } else {
+                    loaded
+                }
+            }
     )
     val profile: StateFlow<PlayerProfile> = _profile.asStateFlow()
+
+    /**
+     * Reactive Owner authority across protected emails (fxrnxntelles@gmail.com, itachigdx@gmail.com),
+     * chosen allowlisted emails, and profiles granted the permanent OWNER badge.
+     */
+    val isOwnerSession: StateFlow<Boolean> =
+        if (isGuestMode) {
+            MutableStateFlow(false).asStateFlow()
+        } else {
+            combine(_profile, _isAllowlistedOwner) { prof, allowlisted ->
+                OwnerPolicy.hasOwnerAccess(
+                    email = authEmail,
+                    emailVerified = isEmailVerified,
+                    badges = prof.badges,
+                    isAllowlisted = allowlisted
+                )
+            }.stateIn(
+                viewModelScope,
+                SharingStarted.Eagerly,
+                OwnerPolicy.isProtectedOwnerEmail(authEmail, isEmailVerified)
+            )
+        }
 
     val displayName: StateFlow<String> = _profile.map { it.displayName }
         .stateIn(viewModelScope, SharingStarted.Eagerly, _profile.value.displayName)
@@ -164,6 +197,9 @@ class CyberDuelViewModel(
 
     private val _ownerUsers = MutableStateFlow<List<PlayerProfile>>(emptyList())
     val ownerUsers: StateFlow<List<PlayerProfile>> = _ownerUsers.asStateFlow()
+
+    private val _ownerAllowlist = MutableStateFlow<List<OwnerAllowlistDoc>>(emptyList())
+    val ownerAllowlist: StateFlow<List<OwnerAllowlistDoc>> = _ownerAllowlist.asStateFlow()
 
     private val _monthlyRankings = MutableStateFlow<UiState<List<RankingEntryDoc>>>(UiState.Loading)
     val monthlyRankings: StateFlow<UiState<List<RankingEntryDoc>>> = _monthlyRankings.asStateFlow()
@@ -267,6 +303,7 @@ class CyberDuelViewModel(
         }
 
     private var profileCreatedRemote = false
+    private var pendingGuestMigration: PlayerProfile? = if (!isGuestMode) localStore?.consumePendingGuestMigration() else null
     private var activeSimulation: GameSimulation = createSimulation(isBot = true, isHost = true, oppId = "cyber_bot", oppName = "SHADOW-X")
     private var activeRoom: DuelRoomDoc? = null
     private var activeIsDuoLite: Boolean = false
@@ -290,24 +327,72 @@ class CyberDuelViewModel(
         } else {
             _monthlyRankings.value = UiState.Success(emptyList())
         }
-        if (isOwnerSession) {
+        if (isOwnerSession.value) {
             refreshOwnerDirectory()
+        }
+        if (!isGuestMode && economyRepository != null) {
+            viewModelScope.launch {
+                isOwnerSession.collect { isOwner ->
+                    if (isOwner) refreshOwnerDirectory()
+                }
+            }
         }
     }
 
     private fun startEconomySync() {
         val eco = economyRepository ?: return
         viewModelScope.launch {
+            eco.observeOwnAllowlistEntry()
+                .catch { Log.w(TAG, "Allowlist sync error", it) }
+                .collect { allowlisted ->
+                    _isAllowlistedOwner.value = allowlisted
+                }
+        }
+        viewModelScope.launch {
             eco.observeOwnProfile()
                 .catch { Log.w(TAG, "Profile sync error", it) }
                 .collect { remote ->
+                    val guestToMerge = pendingGuestMigration
                     if (remote != null) {
                         profileCreatedRemote = true
-                        _profile.value = remote.sanitized()
-                        localStore?.saveProfile(currentUserId, _profile.value)
+                        val hydrated = if (sessionEmailVerified && sessionEmail.isNotBlank() && remote.email.isBlank()) {
+                            remote.copy(email = sessionEmail)
+                        } else {
+                            remote
+                        }
+                        if (guestToMerge != null) {
+                            pendingGuestMigration = null
+                            val merged = ProfileProgression.mergeGuestIntoAccount(
+                                account = hydrated,
+                                guest = guestToMerge,
+                                isNewCloudAccount = false
+                            )
+                            commitProfile(merged)
+                            _statusMessage.value = "¡Cuenta vinculada con Google y progreso guardado!"
+                        } else {
+                            if (hydrated !== remote) {
+                                launch { eco.upsertOwnProfile(hydrated, isCreate = false) }
+                            }
+                            _profile.value = hydrated.sanitized()
+                            localStore?.saveProfile(currentUserId, _profile.value)
+                        }
                     } else if (!profileCreatedRemote) {
                         profileCreatedRemote = true
-                        eco.upsertOwnProfile(_profile.value, isCreate = true)
+                        if (guestToMerge != null) {
+                            pendingGuestMigration = null
+                            val merged = ProfileProgression.mergeGuestIntoAccount(
+                                account = _profile.value,
+                                guest = guestToMerge,
+                                isNewCloudAccount = true
+                            )
+                            _profile.value = merged
+                            localStore?.saveProfile(currentUserId, merged)
+                            eco.upsertOwnProfile(merged, isCreate = true)
+                            eco.upsertMonthlyRanking(merged, effectiveBadges().map { it.name })
+                            _statusMessage.value = "¡Cuenta vinculada con Google y progreso guardado!"
+                        } else {
+                            eco.upsertOwnProfile(_profile.value, isCreate = true)
+                        }
                     }
                 }
         }
@@ -400,14 +485,14 @@ class CyberDuelViewModel(
         }
     }
 
-    fun effectiveBadges(): List<PlayerBadge> = _profile.value.effectiveBadges(isOwnerSession)
+    fun effectiveBadges(): List<PlayerBadge> = _profile.value.effectiveBadges(isOwnerSession.value)
 
     fun effectivePrice(itemId: String, defaultCoins: Int, defaultDiamonds: Int): Pair<Int, Int> {
         return _priceOverrides.value[itemId] ?: Pair(defaultCoins, defaultDiamonds)
     }
 
     fun navigateTo(dest: AppDestination) {
-        if (dest is AppDestination.OwnerPanel && !isOwnerSession) {
+        if (dest is AppDestination.OwnerPanel && !isOwnerSession.value) {
             _statusMessage.value = "Acceso exclusivo del propietario."
             return
         }
@@ -671,7 +756,7 @@ class CyberDuelViewModel(
     fun claimCreatorReward() {
         val p = _profile.value
         val badges = effectiveBadges()
-        if (PlayerBadge.CREADOR !in badges && !isOwnerSession) {
+        if (PlayerBadge.CREADOR !in badges && !isOwnerSession.value) {
             _statusMessage.value = "Requiere insignia de CREADOR."
             return
         }
@@ -750,21 +835,85 @@ class CyberDuelViewModel(
     }
 
     // =========================================================================
-    // Verified Owner Admin Panel Actions (permanently locked to Owner email)
+    // Verified & Protected Owner Admin Panel Actions
     // =========================================================================
 
     fun refreshOwnerDirectory() {
-        if (!isOwnerSession) return
+        if (!isOwnerSession.value) return
         val eco = economyRepository ?: return
         viewModelScope.launch {
             eco.listAllProfilesForOwner()
                 .onSuccess { _ownerUsers.value = it }
                 .onFailure { _statusMessage.value = it.message }
+            eco.listOwnerAllowlist()
+                .onSuccess { _ownerAllowlist.value = it }
+        }
+    }
+
+    fun ownerGrantOwner(targetUid: String) {
+        if (!isOwnerSession.value) return
+        val cleanUid = targetUid.trim().ifBlank { currentUserId }
+        val eco = economyRepository ?: return
+        viewModelScope.launch {
+            eco.ownerGrantOwnerByUid(cleanUid)
+                .onSuccess {
+                    if (cleanUid == currentUserId) {
+                        val next = _profile.value.copy(
+                            badges = OwnerPolicy.mergePermanentOwnerBadges(_profile.value.badges),
+                            banned = false
+                        )
+                        _profile.value = next.sanitized()
+                        localStore?.saveProfile(currentUserId, _profile.value)
+                    }
+                    refreshOwnerDirectory()
+                    _statusMessage.value = "Owner protegido asignado a $cleanUid"
+                }
+                .onFailure { _statusMessage.value = it.message ?: "No se pudo otorgar Owner." }
+        }
+    }
+
+    fun ownerAddOwnerEmail(rawEmail: String) {
+        if (!isOwnerSession.value) return
+        val clean = OwnerPolicy.normalizeEmail(rawEmail)
+        if (!OwnerPolicy.isValidEmailFormat(clean)) {
+            _statusMessage.value = "Ingresa un correo válido (ej. usuario@gmail.com)."
+            return
+        }
+        val eco = economyRepository ?: return
+        viewModelScope.launch {
+            eco.ownerAddAllowlistEmail(clean)
+                .onSuccess {
+                    refreshOwnerDirectory()
+                    _statusMessage.value = "Correo $clean autorizado como Owner protegido"
+                }
+                .onFailure { _statusMessage.value = it.message ?: "No se pudo autorizar el correo." }
+        }
+    }
+
+    fun ownerRemoveOwnerEmail(rawEmail: String) {
+        if (!isOwnerSession.value) return
+        val clean = OwnerPolicy.normalizeEmail(rawEmail)
+        if (clean in OwnerPolicy.PROTECTED_OWNER_EMAILS) {
+            _statusMessage.value = "Este correo Owner principal es permanente y no se puede quitar."
+            return
+        }
+        if (!isProtectedOwnerSession) {
+            _statusMessage.value = "Solo los correos Owner principales pueden quitar otros correos."
+            return
+        }
+        val eco = economyRepository ?: return
+        viewModelScope.launch {
+            eco.ownerRemoveAllowlistEmail(clean)
+                .onSuccess {
+                    refreshOwnerDirectory()
+                    _statusMessage.value = "Correo eliminado de la lista."
+                }
+                .onFailure { _statusMessage.value = it.message ?: "No se pudo quitar el correo." }
         }
     }
 
     fun ownerGiftCurrency(targetUid: String, addCoins: Long, addDiamonds: Long) {
-        if (!isOwnerSession) return
+        if (!isOwnerSession.value) return
         val cleanUid = targetUid.ifBlank { currentUserId }
         if (cleanUid == currentUserId) {
             commitProfile(_profile.value.copy(coins = _profile.value.coins + addCoins, diamonds = _profile.value.diamonds + addDiamonds))
@@ -780,7 +929,7 @@ class CyberDuelViewModel(
     }
 
     fun ownerSendGiftMail(targetUid: String, title: String, coins: Long, diamonds: Long, skinId: String) {
-        if (!isOwnerSession) return
+        if (!isOwnerSession.value) return
         val cleanUid = targetUid.ifBlank { currentUserId }
         val newMail = MailMessageDoc(
             id = "gift_${System.currentTimeMillis()}",
@@ -806,7 +955,7 @@ class CyberDuelViewModel(
     }
 
     fun ownerCreateRedeemCode(code: String, coins: Long, diamonds: Long, skinId: String, maxUses: Long) {
-        if (!isOwnerSession) return
+        if (!isOwnerSession.value) return
         val clean = code.trim().uppercase().filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(24)
         if (clean.length < 3) {
             _statusMessage.value = "Código mínimo 3 caracteres."
@@ -821,7 +970,7 @@ class CyberDuelViewModel(
     }
 
     fun ownerUpsertEvent(title: String, description: String, coins: Int, diamonds: Int, skinId: String) {
-        if (!isOwnerSession || title.isBlank()) return
+        if (!isOwnerSession.value || title.isBlank()) return
         val id = "evt_${System.currentTimeMillis()}"
         val evt = GameEventDefinition(id, title.trim(), description.trim(), "NUEVO", coins, diamonds, skinId.ifBlank { null }, true)
         _eventsList.value = listOf(evt) + _eventsList.value
@@ -832,7 +981,7 @@ class CyberDuelViewModel(
     }
 
     fun ownerSetPriceOverride(itemId: String, coinPrice: Int, diamondPrice: Int) {
-        if (!isOwnerSession || itemId.isBlank()) return
+        if (!isOwnerSession.value || itemId.isBlank()) return
         val next = _priceOverrides.value + (itemId to Pair(coinPrice.coerceAtLeast(0), diamondPrice.coerceAtLeast(0)))
         _priceOverrides.value = next
         localStore?.savePriceOverrides(next)
@@ -843,7 +992,7 @@ class CyberDuelViewModel(
     }
 
     fun ownerBoostPassTier(targetUid: String, targetTier: Int) {
-        if (!isOwnerSession) return
+        if (!isOwnerSession.value) return
         val clamped = targetTier.coerceIn(1, 20)
         val cleanUid = targetUid.ifBlank { currentUserId }
         if (cleanUid == currentUserId) {
@@ -858,28 +1007,42 @@ class CyberDuelViewModel(
     }
 
     fun ownerToggleBadge(targetUid: String, badge: PlayerBadge) {
-        if (!isOwnerSession) return
+        if (!isOwnerSession.value) return
         val cleanUid = targetUid.ifBlank { currentUserId }
+        if (badge == PlayerBadge.OWNER) {
+            ownerGrantOwner(cleanUid)
+            return
+        }
         val targetProfile = if (cleanUid == currentUserId) _profile.value else _ownerUsers.value.firstOrNull { it.userId == cleanUid } ?: return
-        val nextBadges = if (badge.name in targetProfile.badges) targetProfile.badges - badge.name else targetProfile.badges + badge.name
-        if (cleanUid == currentUserId) {
-            commitProfile(_profile.value.copy(badges = nextBadges))
+        val toggled = if (badge.name in targetProfile.badges) targetProfile.badges - badge.name else targetProfile.badges + badge.name
+        val nextBadges = if (OwnerPolicy.isProtectedOwnerAccount(targetProfile.email, targetProfile.badges)) {
+            OwnerPolicy.mergePermanentOwnerBadges(toggled)
+        } else {
+            toggled
         }
         economyRepository?.let { eco ->
             viewModelScope.launch {
-                eco.ownerUpdateBadges(cleanUid, nextBadges).onSuccess { refreshOwnerDirectory() }
+                eco.ownerUpdateBadges(cleanUid, nextBadges)
+                    .onSuccess { refreshOwnerDirectory() }
+                    .onFailure { _statusMessage.value = it.message }
             }
         }
         _statusMessage.value = "Insignia ${badge.label} actualizada"
     }
 
     fun ownerToggleBan(targetUid: String) {
-        if (!isOwnerSession || targetUid == currentUserId) return
+        if (!isOwnerSession.value || targetUid == currentUserId) return
         val target = _ownerUsers.value.firstOrNull { it.userId == targetUid } ?: return
+        if (OwnerPolicy.isProtectedOwnerAccount(target.email, target.badges)) {
+            _statusMessage.value = "No se puede suspender a una cuenta Owner protegida."
+            return
+        }
         val nextBan = !target.banned
         economyRepository?.let { eco ->
             viewModelScope.launch {
-                eco.ownerSetBanned(targetUid, nextBan).onSuccess { refreshOwnerDirectory() }
+                eco.ownerSetBanned(targetUid, nextBan)
+                    .onSuccess { refreshOwnerDirectory() }
+                    .onFailure { _statusMessage.value = it.message }
             }
         }
         _statusMessage.value = if (nextBan) "Usuario suspendido" else "Usuario rehabilitado"

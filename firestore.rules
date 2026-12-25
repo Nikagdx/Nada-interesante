@@ -12,10 +12,45 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isOwnerAdmin() {
+    function isProtectedOwner() {
       return isSignedIn() &&
-             request.auth.token.email == 'fxrnxntelles@gmail.com' &&
-             request.auth.token.email_verified == true;
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string &&
+             request.auth.token.email.lower() in [
+               'fxrnxntelles@gmail.com',
+               'itachigdx@gmail.com'
+             ];
+    }
+
+    function isAllowlistedOwner() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string &&
+             exists(/databases/$(database)/documents/owner_allowlist/$(request.auth.token.email.lower())) &&
+             get(/databases/$(database)/documents/owner_allowlist/$(request.auth.token.email.lower())).data.active == true;
+    }
+
+    function hasProfileOwnerBadge() {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/user_profiles/$(request.auth.uid)) &&
+             ('OWNER' in get(/databases/$(database)/documents/user_profiles/$(request.auth.uid)).data.badges);
+    }
+
+    function isOwnerAdmin() {
+      return isProtectedOwner() || isAllowlistedOwner() || hasProfileOwnerBadge();
+    }
+
+    function isValidEmailKey(emailKey) {
+      return emailKey is string &&
+             emailKey.size() >= 5 &&
+             emailKey.size() <= 120 &&
+             emailKey.matches('^[^/\\s]+@[^/\\s]+\\.[^/\\s]+$');
+    }
+
+    function isTargetProtectedOwner(data) {
+      return ('email' in data &&
+              data.email is string &&
+              data.email.lower() in ['fxrnxntelles@gmail.com', 'itachigdx@gmail.com']);
     }
 
     function incoming() {
@@ -158,7 +193,17 @@ service cloud.firestore {
              (!('botDifficulty' in data) || isValidBotDifficulty(data.botDifficulty)) &&
              (!('aimAssistStrength' in data) || (data.aimAssistStrength is number && data.aimAssistStrength >= 0.0 && data.aimAssistStrength <= 1.0)) &&
              (!('aimSensitivity' in data) || (data.aimSensitivity is number && data.aimSensitivity >= 0.12 && data.aimSensitivity <= 0.75)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
              isValidTimestampBound(data.updatedAt);
+    }
+
+    function isValidOwnerAllowlist(data) {
+      return data.keys().hasAll(['email', 'addedBy', 'active', 'createdAt']) &&
+             !data.keys().hasAny(['id']) &&
+             isValidEmailKey(data.email) &&
+             data.addedBy is string && data.addedBy.size() <= 128 &&
+             data.active is bool &&
+             isValidTimestampBound(data.createdAt);
     }
 
     function isValidMailMessage(data) {
@@ -354,17 +399,36 @@ service cloud.firestore {
 
       allow update: if isSignedIn() &&
                        isValidId(userId) &&
+                       isValidPlayerProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       (!('OWNER' in existing().badges) || ('OWNER' in incoming().badges)) &&
+                       (!('OWNER' in existing().badges) || incoming().banned == false) &&
+                       (!isTargetProtectedOwner(existing()) || incoming().banned == false) &&
                        (
-                         (isOwnerAdmin() &&
-                          incoming().userId == existing().userId) ||
+                         isOwnerAdmin() ||
                          (request.auth.uid == userId &&
-                          isValidPlayerProfile(incoming()) &&
-                          incoming().userId == existing().userId &&
                           incoming().banned == existing().banned &&
                           incoming().badges == existing().badges)
                        );
 
       allow delete: if false;
+    }
+
+    match /owner_allowlist/{emailKey} {
+      allow get: if isSignedIn() && (
+                    isOwnerAdmin() ||
+                    (request.auth.token.email_verified == true &&
+                     request.auth.token.email is string &&
+                     request.auth.token.email.lower() == emailKey)
+                  );
+      allow list: if isOwnerAdmin();
+      allow create, update: if isOwnerAdmin() &&
+                               isValidEmailKey(emailKey) &&
+                               isValidOwnerAllowlist(incoming()) &&
+                               incoming().email.lower() == emailKey &&
+                               incoming().active == true;
+      allow delete: if isProtectedOwner() &&
+                       !(emailKey in ['fxrnxntelles@gmail.com', 'itachigdx@gmail.com']);
     }
 
     match /users/{userId}/mail/{mailId} {

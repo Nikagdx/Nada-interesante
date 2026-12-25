@@ -106,6 +106,7 @@ class ExampleRobolectricTest {
     fun `LobbyScreen shows JUGAR button, hides OWNER for guests, and shows OWNER for verified owner`() {
         var botStarted = false
         var ownerOpened = false
+        var linkClicked = false
         composeTestRule.setContent {
             CyberclubDuelTheme {
                 LobbyScreen(
@@ -129,12 +130,14 @@ class ExampleRobolectricTest {
                     onJoinDuelByCode = {},
                     onNavigate = { ownerOpened = true },
                     onDismissMessage = {},
-                    onConnectGoogle = {},
+                    onConnectGoogle = { linkClicked = true },
                     onSignOut = {}
                 )
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("guest_panel_google_button").assertIsDisplayed().performClick()
+        assertTrue(linkClicked)
         composeTestRule.onNodeWithTag("play_bot_button").assertIsDisplayed().performClick()
         assertTrue(botStarted)
         assertEquals(0, composeTestRule.onAllNodesWithTag("lobby_owner_button").fetchSemanticsNodes().size)

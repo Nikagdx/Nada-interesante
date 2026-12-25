@@ -68,12 +68,27 @@ class CyberclubMetaTest {
     }
 
     @Test
-    fun `owner verification strictly requires exact email and email_verified`() {
+    fun `owner verification protects both fxrnxntelles and itachigdx and supports delegated owners`() {
         assertTrue(OwnerPolicy.isVerifiedOwner("fxrnxntelles@gmail.com", true))
         assertTrue(OwnerPolicy.isVerifiedOwner("FXRNXNTELLES@GMAIL.COM", true))
+        assertTrue(OwnerPolicy.isVerifiedOwner("itachigdx@gmail.com", true))
+        assertTrue(OwnerPolicy.isVerifiedOwner("ITACHIGDX@gmail.com", true))
         assertFalse(OwnerPolicy.isVerifiedOwner("fxrnxntelles@gmail.com", false))
+        assertFalse(OwnerPolicy.isVerifiedOwner("itachigdx@gmail.com", false))
         assertFalse(OwnerPolicy.isVerifiedOwner("other@gmail.com", true))
         assertFalse(OwnerPolicy.isVerifiedOwner(null, true))
+
+        // Delegated user via allowlist or OWNER badge keeps Owner access and cannot lose OWNER
+        assertTrue(OwnerPolicy.hasOwnerAccess("amigo@gmail.com", true, emptyList(), isAllowlisted = true))
+        assertTrue(OwnerPolicy.hasOwnerAccess("user@gmail.com", true, listOf("OWNER"), isAllowlisted = false))
+        assertFalse(OwnerPolicy.hasOwnerAccess("user@gmail.com", true, listOf("CREADOR"), isAllowlisted = false))
+
+        assertTrue(OwnerPolicy.isProtectedOwnerAccount("itachigdx@gmail.com", emptyList()))
+        assertTrue(OwnerPolicy.isProtectedOwnerAccount("user@gmail.com", listOf("OWNER")))
+        assertFalse(OwnerPolicy.isProtectedOwnerAccount("user@gmail.com", listOf("CREADOR")))
+
+        val merged = OwnerPolicy.mergePermanentOwnerBadges(listOf("CREADOR"))
+        assertTrue("OWNER" in merged && "CREADOR" in merged && "VERIFICADO" in merged)
     }
 
     @Test
@@ -357,6 +372,50 @@ class CyberclubMetaTest {
         assertEquals(44L, afterMatch.monthlyRankPoints)
         assertEquals(1L, afterMatch.monthlyWins)
         assertEquals(1L, afterMatch.monthlyMatches)
+    }
+
+    @Test
+    fun `guest account migration preserves earned items currencies and stats for new and existing google accounts`() {
+        val guest = PlayerProfile(
+            userId = "guest_local",
+            displayName = "ShadowInvitado",
+            coins = 2100L,
+            diamonds = 195L,
+            level = 4L,
+            wins = 3L,
+            matchesPlayed = 5L,
+            ownedSkinIds = listOf("ryu", "kami", "shadow_girl"),
+            skinLevels = mapOf("ryu" to 4L),
+            monthlyRankPoints = 120L,
+            rankMonth = com.example.game.RankCatalog.currentMonthKey()
+        )
+        val newAccount = PlayerProfile(userId = "google_uid_1", displayName = "CyberPlayer")
+        val mergedNew = ProfileProgression.mergeGuestIntoAccount(newAccount, guest, isNewCloudAccount = true)
+        assertEquals("google_uid_1", mergedNew.userId)
+        assertEquals("ShadowInvitado", mergedNew.displayName)
+        assertEquals(2100L, mergedNew.coins)
+        assertEquals(195L, mergedNew.diamonds)
+        assertEquals(4L, mergedNew.level)
+        assertTrue("shadow_girl" in mergedNew.ownedSkinIds)
+        assertEquals(4, mergedNew.skinLevelOf("ryu"))
+        assertEquals(120L, mergedNew.monthlyRankPoints)
+
+        val existingAccount = PlayerProfile(
+            userId = "google_uid_2",
+            displayName = "CyberVet",
+            coins = 5000L,
+            diamonds = 400L,
+            wins = 10L,
+            matchesPlayed = 15L,
+            ownedSkinIds = listOf("ryu", "kami", "rayo_storm")
+        )
+        val mergedExisting = ProfileProgression.mergeGuestIntoAccount(existingAccount, guest, isNewCloudAccount = false)
+        assertEquals("CyberVet", mergedExisting.displayName)
+        assertEquals(5000L + (2100L - 600L), mergedExisting.coins)
+        assertEquals(400L + (195L - 45L), mergedExisting.diamonds)
+        assertEquals(13L, mergedExisting.wins)
+        assertEquals(20L, mergedExisting.matchesPlayed)
+        assertTrue("shadow_girl" in mergedExisting.ownedSkinIds && "rayo_storm" in mergedExisting.ownedSkinIds)
     }
 }
 

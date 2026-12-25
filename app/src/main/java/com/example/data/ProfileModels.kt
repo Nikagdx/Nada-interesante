@@ -24,13 +24,54 @@ enum class PlayerBadge(val label: String, val colorHex: Long) {
 
 /**
  * Single authoritative Owner identity check.
- * Verified Owner keeps administrative panel permanently across modes, screens, and profile edits.
+ * Core Owner emails (fxrnxntelles@gmail.com, itachigdx@gmail.com), chosen allowlisted emails,
+ * and profiles granted the permanent OWNER badge keep administrative access safely.
  */
 object OwnerPolicy {
     const val OWNER_EMAIL = "fxrnxntelles@gmail.com"
+    const val CO_OWNER_EMAIL = "itachigdx@gmail.com"
+    val PROTECTED_OWNER_EMAILS: Set<String> = setOf(OWNER_EMAIL, CO_OWNER_EMAIL)
+
+    private val EMAIL_REGEX = Regex("^[^/\\s]+@[^/\\s]+\\.[^/\\s]+$")
+
+    fun normalizeEmail(email: String?): String = email?.trim()?.lowercase().orEmpty()
+
+    fun isValidEmailFormat(email: String?): Boolean {
+        val clean = normalizeEmail(email)
+        return clean.length in 5..120 && EMAIL_REGEX.matches(clean)
+    }
+
+    fun isProtectedOwnerEmail(email: String?, emailVerified: Boolean): Boolean {
+        if (!emailVerified) return false
+        val clean = normalizeEmail(email)
+        return clean.isNotEmpty() && clean in PROTECTED_OWNER_EMAILS
+    }
 
     fun isVerifiedOwner(email: String?, emailVerified: Boolean): Boolean =
-        emailVerified && email?.trim()?.equals(OWNER_EMAIL, ignoreCase = true) == true
+        isProtectedOwnerEmail(email, emailVerified)
+
+    fun hasOwnerAccess(
+        email: String?,
+        emailVerified: Boolean,
+        badges: List<String>,
+        isAllowlisted: Boolean = false
+    ): Boolean {
+        if (isProtectedOwnerEmail(email, emailVerified)) return true
+        if (emailVerified && isAllowlisted) return true
+        return badges.any { PlayerBadge.fromRaw(it) == PlayerBadge.OWNER }
+    }
+
+    fun isProtectedOwnerAccount(email: String?, badges: List<String>): Boolean {
+        val clean = normalizeEmail(email)
+        if (clean in PROTECTED_OWNER_EMAILS) return true
+        return badges.any { PlayerBadge.fromRaw(it) == PlayerBadge.OWNER }
+    }
+
+    fun mergePermanentOwnerBadges(currentBadges: List<String>): List<String> =
+        (currentBadges.mapNotNull { PlayerBadge.fromRaw(it)?.name } +
+            listOf(PlayerBadge.OWNER.name, PlayerBadge.CREADOR.name, PlayerBadge.VERIFICADO.name))
+            .distinct()
+            .take(10)
 }
 
 @Keep
@@ -38,6 +79,7 @@ object OwnerPolicy {
 data class PlayerProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
+    val email: String = "",
     val displayName: String = "CyberPlayer",
     val avatarUri: String = "",
     val level: Long = 1L,
@@ -118,6 +160,7 @@ data class PlayerProfile(
         val activeMonth = RankCatalog.currentMonthKey()
         val sameMonth = rankMonth == activeMonth
         return copy(
+            email = email.trim().lowercase().take(120),
             displayName = displayName.trim().ifBlank { "CyberPlayer" }.take(24),
             equippedSkinId = SkinCatalog.byId(equippedSkinId).id,
             equippedWeaponId = EconomyCatalog.weaponById(equippedWeaponId).id,
@@ -148,6 +191,7 @@ data class PlayerProfile(
         val s = sanitized()
         val base = mutableMapOf<String, Any>(
             "userId" to s.userId,
+            "email" to s.email,
             "displayName" to s.displayName,
             "avatarUri" to s.avatarUri.take(500),
             "level" to s.level,
@@ -282,3 +326,13 @@ data class RankingEntryDoc(
         "updatedAt" to FieldValue.serverTimestamp()
     )
 }
+
+@Keep
+@IgnoreExtraProperties
+data class OwnerAllowlistDoc(
+    @DocumentId val id: String = "",
+    val email: String = "",
+    val addedBy: String = "",
+    val active: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null
+)

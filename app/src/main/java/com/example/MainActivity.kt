@@ -33,6 +33,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.DuelRepository
 import com.example.data.EconomyRepository
 import com.example.data.LocalProfileStore
+import com.example.data.onGoogleSignInClicked
 import com.example.data.signOutUser
 import com.example.render.CyberArenaView
 import com.example.ui.AiCoachScreen
@@ -105,7 +106,8 @@ fun AppNavigation() {
                     isGuestMode = false,
                     authEmail = user.email,
                     isEmailVerified = user.isEmailVerified,
-                    onConnectGoogle = {}
+                    onConnectGoogle = {},
+                    onExitGuestToAuth = {}
                 )
             }
         }
@@ -117,7 +119,11 @@ fun AppNavigation() {
                     isGuestMode = true,
                     authEmail = null,
                     isEmailVerified = false,
-                    onConnectGoogle = { isGuestSession = false }
+                    onConnectGoogle = {
+                        isGuestSession = false
+                        currentUser = Firebase.auth.currentUser
+                    },
+                    onExitGuestToAuth = { isGuestSession = false }
                 )
             }
         }
@@ -140,7 +146,8 @@ private fun AuthenticatedAppShell(
     isGuestMode: Boolean,
     authEmail: String?,
     isEmailVerified: Boolean,
-    onConnectGoogle: () -> Unit
+    onConnectGoogle: () -> Unit,
+    onExitGuestToAuth: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -204,6 +211,8 @@ private fun AuthenticatedAppShell(
     val mailList by viewModel.mailList.collectAsStateWithLifecycle()
     val eventsList by viewModel.eventsList.collectAsStateWithLifecycle()
     val ownerUsers by viewModel.ownerUsers.collectAsStateWithLifecycle()
+    val ownerAllowlist by viewModel.ownerAllowlist.collectAsStateWithLifecycle()
+    val isOwnerSession by viewModel.isOwnerSession.collectAsStateWithLifecycle()
     val selectedTheme by viewModel.selectedTheme.collectAsStateWithLifecycle()
     val selectedMaxRounds by viewModel.selectedMaxRounds.collectAsStateWithLifecycle()
     val openDuels by viewModel.openDuels.collectAsStateWithLifecycle()
@@ -224,8 +233,33 @@ private fun AuthenticatedAppShell(
     val aiError by viewModel.aiError.collectAsStateWithLifecycle()
     val monthlyRankings by viewModel.monthlyRankings.collectAsStateWithLifecycle()
 
-    val badges = remember(profile.badges, viewModel.isOwnerSession) { viewModel.effectiveBadges() }
+    val badges = remember(profile.badges, isOwnerSession) { viewModel.effectiveBadges() }
     val unreadMail = remember(mailList) { mailList.count { !it.claimed } }
+    var isLinkingGoogle by remember { mutableStateOf(false) }
+
+    val linkGuestToGoogle: () -> Unit = {
+        if (isGuestMode && !isLinkingGoogle) {
+            isLinkingGoogle = true
+            LocalProfileStore(context).savePendingGuestMigration(viewModel.profile.value)
+            onGoogleSignInClicked(
+                context = context,
+                credentialManager = credentialManager,
+                onAuthSuccess = {
+                    isLinkingGoogle = false
+                    onConnectGoogle()
+                },
+                onAuthError = { msg ->
+                    isLinkingGoogle = false
+                    viewModel.showErrorMessage(msg)
+                },
+                onAuthCancelled = {
+                    isLinkingGoogle = false
+                    viewModel.showErrorMessage("Vinculación cancelada. Sigues en modo Invitado.")
+                },
+                scope = scope
+            )
+        }
+    }
 
     LaunchedEffect(isAppResumed, destination, musicEnabled, soundEnabled, currentMusicTrack) {
         val inLobbyOrMeta = destination !is AppDestination.Arena
@@ -246,14 +280,14 @@ private fun AuthenticatedAppShell(
         is AppDestination.Lobby -> LobbyScreen(
             profile = profile,
             badges = badges,
-            isOwnerSession = viewModel.isOwnerSession,
+            isOwnerSession = isOwnerSession,
             isGuestMode = isGuestMode,
             unreadMailCount = unreadMail,
             selectedTheme = selectedTheme,
             selectedMaxRounds = selectedMaxRounds,
             openDuelsState = openDuels,
             statsState = userStats,
-            isBusy = isBusy,
+            isBusy = isBusy || isLinkingGoogle,
             statusMessage = statusMessage,
             onSelectTheme = viewModel::selectTheme,
             onSelectMaxRounds = viewModel::selectMaxRounds,
@@ -275,8 +309,11 @@ private fun AuthenticatedAppShell(
             onNextMusicTrack = viewModel::nextMusicTrack,
             onNavigate = viewModel::navigateTo,
             onDismissMessage = viewModel::clearStatusMessage,
-            onConnectGoogle = onConnectGoogle,
-            onSignOut = { signOutUser(credentialManager, scope) }
+            onConnectGoogle = if (isGuestMode) linkGuestToGoogle else onConnectGoogle,
+            onSignOut = {
+                if (isGuestMode) onExitGuestToAuth()
+                else signOutUser(credentialManager, scope)
+            }
         )
         is AppDestination.Characters -> CharactersScreen(
             profile = profile,
@@ -365,7 +402,9 @@ private fun AuthenticatedAppShell(
         is AppDestination.Profile -> ProfileScreen(
             profile = profile,
             badges = badges,
-            isOwnerSession = viewModel.isOwnerSession,
+            isOwnerSession = isOwnerSession,
+            isGuestMode = isGuestMode,
+            isLinkingGoogle = isLinkingGoogle,
             statusMessage = statusMessage,
             onUpdateName = viewModel::updateDisplayName,
             onUpdateAvatarUri = viewModel::updateAvatarUri,
@@ -375,6 +414,7 @@ private fun AuthenticatedAppShell(
             onClaimCreatorReward = viewModel::claimCreatorReward,
             onOpenOwnerPanel = { viewModel.navigateTo(AppDestination.OwnerPanel) },
             onOpenRanking = { viewModel.navigateTo(AppDestination.Ranking) },
+            onConnectGoogle = if (isGuestMode) linkGuestToGoogle else onConnectGoogle,
             onAvatarError = viewModel::showErrorMessage,
             onBack = goBackToLobby,
             onDismissMessage = viewModel::clearStatusMessage
@@ -386,7 +426,7 @@ private fun AuthenticatedAppShell(
             rankingState = monthlyRankings,
             statusMessage = statusMessage,
             onRefresh = viewModel::refreshMonthlyRankings,
-            onConnectGoogle = onConnectGoogle,
+            onConnectGoogle = if (isGuestMode) linkGuestToGoogle else onConnectGoogle,
             onBack = goBackToLobby,
             onDismissMessage = viewModel::clearStatusMessage
         )
@@ -407,6 +447,8 @@ private fun AuthenticatedAppShell(
             profile = profile,
             badges = badges,
             users = ownerUsers,
+            allowlistedOwners = ownerAllowlist,
+            isProtectedOwnerSession = viewModel.isProtectedOwnerSession,
             statusMessage = statusMessage,
             onRefreshUsers = viewModel::refreshOwnerDirectory,
             onGiftCurrency = viewModel::ownerGiftCurrency,
@@ -416,6 +458,9 @@ private fun AuthenticatedAppShell(
             onOverridePrice = viewModel::ownerSetPriceOverride,
             onBoostPass = viewModel::ownerBoostPassTier,
             onToggleBadge = viewModel::ownerToggleBadge,
+            onGrantOwnerByUid = viewModel::ownerGrantOwner,
+            onAddOwnerEmail = viewModel::ownerAddOwnerEmail,
+            onRemoveOwnerEmail = viewModel::ownerRemoveOwnerEmail,
             onToggleBan = viewModel::ownerToggleBan,
             onBack = goBackToLobby,
             onDismissMessage = viewModel::clearStatusMessage

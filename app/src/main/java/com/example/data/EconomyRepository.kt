@@ -38,9 +38,56 @@ class EconomyRepository(
         auth.currentUser?.uid?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("Debes iniciar sesión con Google.")
 
-    fun isCurrentUserVerifiedOwner(): Boolean {
+    fun isCurrentUserProtectedOwner(): Boolean {
         val user = auth.currentUser ?: return false
-        return OwnerPolicy.isVerifiedOwner(user.email, user.isEmailVerified)
+        return OwnerPolicy.isProtectedOwnerEmail(user.email, user.isEmailVerified)
+    }
+
+    fun isCurrentUserVerifiedOwner(): Boolean = isCurrentUserProtectedOwner()
+
+    suspend fun isCurrentUserAuthorizedOwner(): Boolean {
+        val user = auth.currentUser ?: return false
+        if (OwnerPolicy.isProtectedOwnerEmail(user.email, user.isEmailVerified)) return true
+        val emailKey = OwnerPolicy.normalizeEmail(user.email)
+        if (user.isEmailVerified && OwnerPolicy.isValidEmailFormat(emailKey)) {
+            val allowSnap = runCatching {
+                db.collection("owner_allowlist").document(emailKey).get().await()
+            }.getOrNull()
+            if (allowSnap?.exists() == true && allowSnap.getBoolean("active") == true) {
+                return true
+            }
+        }
+        val profileSnap = runCatching {
+            db.collection("user_profiles").document(user.uid).get().await()
+        }.getOrNull()
+        val badges = (profileSnap?.get("badges") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+        return badges.any { PlayerBadge.fromRaw(it) == PlayerBadge.OWNER }
+    }
+
+    fun observeOwnAllowlistEntry(): Flow<Boolean> = flow {
+        val user = auth.currentUser ?: run {
+            emit(false)
+            return@flow
+        }
+        val emailKey = OwnerPolicy.normalizeEmail(user.email)
+        if (!user.isEmailVerified || !OwnerPolicy.isValidEmailFormat(emailKey)) {
+            emit(false)
+            return@flow
+        }
+        if (emailKey in OwnerPolicy.PROTECTED_OWNER_EMAILS) {
+            emit(true)
+            return@flow
+        }
+        val path = "owner_allowlist/$emailKey"
+        emitAll(
+            db.collection("owner_allowlist").document(emailKey)
+                .snapshots()
+                .map { snap -> snap.exists() && snap.getBoolean("active") == true }
+                .catch { error ->
+                    logIfActive(error, user.uid, OperationType.GET, path)
+                    emit(false)
+                }
+        )
     }
 
     fun observeOwnProfile(): Flow<PlayerProfile?> = flow {
@@ -140,18 +187,27 @@ class EconomyRepository(
     }
 
     suspend fun upsertOwnProfile(profile: PlayerProfile, isCreate: Boolean): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Sin sesión"))
+        val user = auth.currentUser ?: return Result.failure(IllegalStateException("Sin sesión"))
+        val uid = user.uid
         val path = "user_profiles/$uid"
         return try {
-            val safe = profile.copy(userId = uid).sanitized()
+            val verifiedEmail = if (user.isEmailVerified) OwnerPolicy.normalizeEmail(user.email) else ""
+            val safe = profile.copy(
+                userId = uid,
+                email = profile.email.ifBlank { verifiedEmail }
+            ).sanitized()
             val ref = db.collection("user_profiles").document(uid)
             val existingExists = if (isCreate) false else ref.get().await().exists()
             val createDoc = isCreate || !existingExists
             val payload = safe.toFirestoreMap(isCreate = createDoc).toMutableMap()
-            if (!isCurrentUserVerifiedOwner() && !createDoc) {
+            if (!createDoc) {
+                // Never overwrite admin-managed badges or ban flags during normal gameplay syncs.
                 payload.remove("badges")
                 payload.remove("banned")
-            } else if (!isCurrentUserVerifiedOwner() && createDoc) {
+            } else if (isCurrentUserAuthorizedOwner()) {
+                payload["badges"] = OwnerPolicy.mergePermanentOwnerBadges(safe.badges)
+                payload["banned"] = false
+            } else {
                 payload["badges"] = emptyList<String>()
                 payload["banned"] = false
             }
@@ -264,13 +320,13 @@ class EconomyRepository(
     }
 
     // =========================================================================
-    // Owner Admin Operations (verified email fxrnxntelles@gmail.com only)
+    // Owner Admin Operations (protected Owners, allowlisted emails & OWNER badge)
     // =========================================================================
 
     suspend fun listAllProfilesForOwner(): Result<List<PlayerProfile>> {
         val path = "user_profiles"
         return try {
-            if (!isCurrentUserVerifiedOwner()) {
+            if (!isCurrentUserAuthorizedOwner()) {
                 return Result.failure(SecurityException("Permisos de Owner requeridos."))
             }
             val snap = db.collection(path).get().await()
@@ -288,10 +344,118 @@ class EconomyRepository(
         }
     }
 
+    suspend fun listOwnerAllowlist(): Result<List<OwnerAllowlistDoc>> {
+        val path = "owner_allowlist"
+        return try {
+            if (!isCurrentUserAuthorizedOwner()) {
+                return Result.failure(SecurityException("Permisos de Owner requeridos."))
+            }
+            val snap = db.collection(path).get().await()
+            val docs = snap.toObjects(
+                OwnerAllowlistDoc::class.java,
+                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+            ).sortedBy { it.email }
+            Result.success(docs)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun ownerAddAllowlistEmail(rawEmail: String): Result<Unit> {
+        val cleanEmail = OwnerPolicy.normalizeEmail(rawEmail)
+        if (!OwnerPolicy.isValidEmailFormat(cleanEmail)) {
+            return Result.failure(IllegalArgumentException("Correo inválido."))
+        }
+        val path = "owner_allowlist/$cleanEmail"
+        return try {
+            if (!isCurrentUserAuthorizedOwner()) return Result.failure(SecurityException("Solo Owner."))
+            val actorUid = requireUid()
+            db.collection("owner_allowlist").document(cleanEmail)
+                .set(
+                    mapOf(
+                        "email" to cleanEmail,
+                        "addedBy" to actorUid,
+                        "active" to true,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+
+            // Also promote any existing profile matching this email immediately.
+            val matching = runCatching {
+                db.collection("user_profiles").whereEqualTo("email", cleanEmail).get().await()
+            }.getOrNull()
+            matching?.documents?.forEach { doc ->
+                val current = doc.toObject(PlayerProfile::class.java)
+                val merged = OwnerPolicy.mergePermanentOwnerBadges(current?.badges.orEmpty())
+                doc.reference.update(
+                    mapOf(
+                        "badges" to merged,
+                        "banned" to false,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun ownerRemoveAllowlistEmail(rawEmail: String): Result<Unit> {
+        val cleanEmail = OwnerPolicy.normalizeEmail(rawEmail)
+        if (cleanEmail in OwnerPolicy.PROTECTED_OWNER_EMAILS) {
+            return Result.failure(IllegalStateException("Este correo Owner es permanente y no se puede quitar."))
+        }
+        val path = "owner_allowlist/$cleanEmail"
+        return try {
+            if (!isCurrentUserProtectedOwner()) {
+                return Result.failure(SecurityException("Solo un Owner principal protegido puede quitar correos de la lista."))
+            }
+            db.collection("owner_allowlist").document(cleanEmail).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun ownerGrantOwnerByUid(targetUid: String): Result<Unit> {
+        val path = "user_profiles/$targetUid"
+        return try {
+            if (!isCurrentUserAuthorizedOwner()) return Result.failure(SecurityException("Solo Owner."))
+            val ref = db.collection("user_profiles").document(targetUid)
+            val snap = ref.get().await()
+            val current = snap.toObject(PlayerProfile::class.java)
+                ?: return Result.failure(IllegalStateException("Usuario no encontrado."))
+            val merged = OwnerPolicy.mergePermanentOwnerBadges(current.badges)
+            ref.update(
+                mapOf(
+                    "badges" to merged,
+                    "banned" to false,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun ownerGiftCurrency(targetUid: String, addCoins: Long, addDiamonds: Long): Result<Unit> {
         val path = "user_profiles/$targetUid"
         return try {
-            if (!isCurrentUserVerifiedOwner()) return Result.failure(SecurityException("Solo Owner."))
+            if (!isCurrentUserAuthorizedOwner()) return Result.failure(SecurityException("Solo Owner."))
             val ref = db.collection("user_profiles").document(targetUid)
             val snap = ref.get().await()
             val current = snap.toObject(PlayerProfile::class.java)
@@ -315,7 +479,7 @@ class EconomyRepository(
     suspend fun ownerBoostPassTier(targetUid: String, targetTier: Long): Result<Unit> {
         val path = "user_profiles/$targetUid"
         return try {
-            if (!isCurrentUserVerifiedOwner()) return Result.failure(SecurityException("Solo Owner."))
+            if (!isCurrentUserAuthorizedOwner()) return Result.failure(SecurityException("Solo Owner."))
             db.collection("user_profiles").document(targetUid)
                 .update(
                     mapOf(
@@ -335,14 +499,23 @@ class EconomyRepository(
     suspend fun ownerUpdateBadges(targetUid: String, badges: List<String>): Result<Unit> {
         val path = "user_profiles/$targetUid"
         return try {
-            if (!isCurrentUserVerifiedOwner()) return Result.failure(SecurityException("Solo Owner."))
-            db.collection("user_profiles").document(targetUid)
-                .update(
-                    mapOf(
-                        "badges" to badges.distinct().take(10),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+            if (!isCurrentUserAuthorizedOwner()) return Result.failure(SecurityException("Solo Owner."))
+            val ref = db.collection("user_profiles").document(targetUid)
+            val existing = ref.get().await().toObject(PlayerProfile::class.java)
+            val hasExistingOwner = existing != null &&
+                OwnerPolicy.isProtectedOwnerAccount(existing.email, existing.badges)
+            val requestedOwner = badges.any { PlayerBadge.fromRaw(it) == PlayerBadge.OWNER }
+            val finalBadges = if (hasExistingOwner || requestedOwner) {
+                OwnerPolicy.mergePermanentOwnerBadges(badges)
+            } else {
+                badges.mapNotNull { PlayerBadge.fromRaw(it)?.name }.distinct().take(10)
+            }
+            ref.update(
+                mapOf(
+                    "badges" to finalBadges,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -355,14 +528,18 @@ class EconomyRepository(
     suspend fun ownerSetBanned(targetUid: String, banned: Boolean): Result<Unit> {
         val path = "user_profiles/$targetUid"
         return try {
-            if (!isCurrentUserVerifiedOwner()) return Result.failure(SecurityException("Solo Owner."))
-            db.collection("user_profiles").document(targetUid)
-                .update(
-                    mapOf(
-                        "banned" to banned,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+            if (!isCurrentUserAuthorizedOwner()) return Result.failure(SecurityException("Solo Owner."))
+            val ref = db.collection("user_profiles").document(targetUid)
+            val existing = ref.get().await().toObject(PlayerProfile::class.java)
+            if (banned && existing != null && OwnerPolicy.isProtectedOwnerAccount(existing.email, existing.badges)) {
+                return Result.failure(IllegalStateException("No se puede suspender a una cuenta Owner protegida."))
+            }
+            ref.update(
+                mapOf(
+                    "banned" to banned,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -384,7 +561,7 @@ class EconomyRepository(
     ): Result<Unit> {
         val path = "users/$targetUid/mail"
         return try {
-            if (!isCurrentUserVerifiedOwner()) return Result.failure(SecurityException("Solo Owner."))
+            if (!isCurrentUserAuthorizedOwner()) return Result.failure(SecurityException("Solo Owner."))
             val mailRef = db.collection("users").document(targetUid).collection("mail").document()
             mailRef.set(
                 mapOf(
@@ -420,7 +597,7 @@ class EconomyRepository(
         val clean = code.trim().uppercase().filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(24)
         val path = "redeem_codes/$clean"
         return try {
-            if (!isCurrentUserVerifiedOwner()) return Result.failure(SecurityException("Solo Owner."))
+            if (!isCurrentUserAuthorizedOwner()) return Result.failure(SecurityException("Solo Owner."))
             if (clean.length < 3) return Result.failure(IllegalArgumentException("Código inválido."))
             db.collection("redeem_codes").document(clean)
                 .set(
@@ -459,7 +636,7 @@ class EconomyRepository(
             .filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(64)
         val path = "events/$safeId"
         return try {
-            if (!isCurrentUserVerifiedOwner()) return Result.failure(SecurityException("Solo Owner."))
+            if (!isCurrentUserAuthorizedOwner()) return Result.failure(SecurityException("Solo Owner."))
             db.collection("events").document(safeId)
                 .set(
                     mapOf(
@@ -486,7 +663,7 @@ class EconomyRepository(
         val safeId = itemId.trim().filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(64)
         val path = "shop_overrides/$safeId"
         return try {
-            if (!isCurrentUserVerifiedOwner()) return Result.failure(SecurityException("Solo Owner."))
+            if (!isCurrentUserAuthorizedOwner()) return Result.failure(SecurityException("Solo Owner."))
             db.collection("shop_overrides").document(safeId)
                 .set(
                     mapOf(

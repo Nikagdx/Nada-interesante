@@ -332,4 +332,79 @@ object ProfileProgression {
         ownedWeaponIds = if (mail.weaponId.isNotBlank()) (profile.ownedWeaponIds + mail.weaponId).distinct() else profile.ownedWeaponIds,
         ownedAccessoryIds = if (mail.accessoryId.isNotBlank()) (profile.ownedAccessoryIds + mail.accessoryId).distinct() else profile.ownedAccessoryIds
     ).sanitized()
+
+    /**
+     * Merges local Guest progress cleanly into the linked Google account without losing earned items,
+     * currencies, battle pass progress, rank points, or custom display name/avatar.
+     */
+    fun mergeGuestIntoAccount(
+        account: PlayerProfile,
+        guest: PlayerProfile,
+        isNewCloudAccount: Boolean
+    ): PlayerProfile {
+        val acc = account.sanitized()
+        val g = guest.sanitized()
+        val mergedSkinLevels = (acc.skinLevels.keys + g.skinLevels.keys).associateWith { key ->
+            maxOf(acc.skinLevels[key] ?: 1L, g.skinLevels[key] ?: 1L)
+        }
+        val mergedCoins = if (isNewCloudAccount) {
+            maxOf(acc.coins, g.coins)
+        } else {
+            acc.coins + (g.coins - 600L).coerceAtLeast(0L)
+        }
+        val mergedDiamonds = if (isNewCloudAccount) {
+            maxOf(acc.diamonds, g.diamonds)
+        } else {
+            acc.diamonds + (g.diamonds - 45L).coerceAtLeast(0L)
+        }
+        val customGuestName = g.displayName.trim()
+        val keepGuestName = customGuestName.length >= 2 &&
+            !customGuestName.equals("Invitado", ignoreCase = true) &&
+            (isNewCloudAccount || acc.displayName.equals("CyberPlayer", ignoreCase = true))
+
+        val mergedName = if (keepGuestName) customGuestName else acc.displayName
+        val mergedAvatar = if (acc.avatarUri.isBlank() && g.avatarUri.isNotBlank()) g.avatarUri else acc.avatarUri
+
+        val activeMonth = com.example.game.RankCatalog.currentMonthKey()
+        val sameMonthGuestPoints = if (g.rankMonth == activeMonth) g.monthlyRankPoints else 0L
+        val sameMonthGuestWins = if (g.rankMonth == activeMonth) g.monthlyWins else 0L
+        val sameMonthGuestMatches = if (g.rankMonth == activeMonth) g.monthlyMatches else 0L
+
+        return acc.copy(
+            displayName = mergedName,
+            avatarUri = mergedAvatar,
+            coins = mergedCoins,
+            diamonds = mergedDiamonds,
+            level = maxOf(acc.level, g.level),
+            xp = maxOf(acc.xp, g.xp),
+            passTier = maxOf(acc.passTier, g.passTier),
+            passXp = maxOf(acc.passXp, g.passXp),
+            passPremium = acc.passPremium || g.passPremium,
+            equippedSkinId = if (isNewCloudAccount) g.equippedSkinId else acc.equippedSkinId,
+            equippedWeaponId = if (isNewCloudAccount) g.equippedWeaponId else acc.equippedWeaponId,
+            equippedAccessoryId = if (isNewCloudAccount) g.equippedAccessoryId else acc.equippedAccessoryId,
+            equippedEmoteId = if (isNewCloudAccount) g.equippedEmoteId else acc.equippedEmoteId,
+            ownedSkinIds = (acc.ownedSkinIds + g.ownedSkinIds).distinct(),
+            ownedWeaponIds = (acc.ownedWeaponIds + g.ownedWeaponIds).distinct(),
+            ownedAccessoryIds = (acc.ownedAccessoryIds + g.ownedAccessoryIds).distinct(),
+            ownedEmoteIds = (acc.ownedEmoteIds + g.ownedEmoteIds).distinct(),
+            skinLevels = mergedSkinLevels,
+            claimedPassTiers = (acc.claimedPassTiers + g.claimedPassTiers).distinct(),
+            claimedMissionIds = (acc.claimedMissionIds + g.claimedMissionIds).distinct(),
+            claimedEventIds = (acc.claimedEventIds + g.claimedEventIds).distinct(),
+            redeemedCodes = (acc.redeemedCodes + g.redeemedCodes).distinct(),
+            wins = acc.wins + g.wins,
+            losses = acc.losses + g.losses,
+            draws = acc.draws + g.draws,
+            matchesPlayed = acc.matchesPlayed + g.matchesPlayed,
+            eliminations = acc.eliminations + g.eliminations,
+            totalShots = acc.totalShots + g.totalShots,
+            totalHits = acc.totalHits + g.totalHits,
+            abilitiesUsed = acc.abilitiesUsed + g.abilitiesUsed,
+            dashesUsed = acc.dashesUsed + g.dashesUsed,
+            monthlyRankPoints = if (isNewCloudAccount) maxOf(acc.monthlyRankPoints, sameMonthGuestPoints) else acc.monthlyRankPoints + sameMonthGuestPoints,
+            monthlyWins = if (isNewCloudAccount) maxOf(acc.monthlyWins, sameMonthGuestWins) else acc.monthlyWins + sameMonthGuestWins,
+            monthlyMatches = if (isNewCloudAccount) maxOf(acc.monthlyMatches, sameMonthGuestMatches) else acc.monthlyMatches + sameMonthGuestMatches
+        ).sanitized()
+    }
 }

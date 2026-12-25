@@ -344,3 +344,70 @@ test("Mail, redeem codes, events, and shop price overrides enforce Owner admin w
     usedCount: 5,
   }));
 });
+
+test("Protected Owner itachigdx@gmail.com and delegated Owners have admin access and cannot be stripped or banned", async () => {
+  const coOwnerDb = testEnv.authenticatedContext("co_owner_uid", {
+    email: "itachigdx@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const primaryOwnerDb = testEnv.authenticatedContext(OWNER_UID, {
+    email: OWNER_EMAIL,
+    email_verified: true,
+  }).firestore();
+  const friendUid = "friend_owner_uid";
+  const friendEmail = "amigo.owner@gmail.com";
+  const friendDb = testEnv.authenticatedContext(friendUid, {
+    email: friendEmail,
+    email_verified: true,
+  }).firestore();
+  const regularDb = testEnv.authenticatedContext(HOST_UID, {
+    email: "player@example.com",
+    email_verified: true,
+  }).firestore();
+  const past = new Date(Date.now() - 1000);
+
+  // Regular player creates own profile and cannot list allowlist or grant owner
+  await assertSucceeds(friendDb.collection("user_profiles").doc(friendUid).set(
+    validProfilePayload(friendUid, { email: friendEmail })
+  ));
+  await assertFails(regularDb.collection("owner_allowlist").get());
+  await assertFails(regularDb.collection("owner_allowlist").doc("hack@gmail.com").set({
+    email: "hack@gmail.com",
+    addedBy: HOST_UID,
+    active: true,
+    createdAt: past,
+  }));
+
+  // itachigdx@gmail.com is a permanent protected Owner and can grant Owner by email and UID
+  await assertSucceeds(coOwnerDb.collection("owner_allowlist").doc(friendEmail).set({
+    email: friendEmail,
+    addedBy: "co_owner_uid",
+    active: true,
+    createdAt: past,
+  }));
+  await assertSucceeds(coOwnerDb.collection("user_profiles").doc(friendUid).update({
+    badges: ["OWNER", "CREADOR", "VERIFICADO"],
+    banned: false,
+    updatedAt: new Date(Date.now() - 300),
+  }));
+
+  // Delegated friend now has full Owner access (can list profiles and send rewards)
+  await assertSucceeds(friendDb.collection("user_profiles").get());
+
+  // Nobody — not even primaryOwner or coOwner — can strip OWNER or ban an OWNER account!
+  await assertFails(primaryOwnerDb.collection("user_profiles").doc(friendUid).update({
+    badges: ["CREADOR"],
+    updatedAt: new Date(Date.now() - 200),
+  }));
+  await assertFails(friendDb.collection("user_profiles").doc(friendUid).update({
+    banned: true,
+    updatedAt: new Date(Date.now() - 200),
+  }));
+
+  // Delegated friend cannot remove another email from owner_allowlist; protected emails can never be deleted
+  await assertFails(friendDb.collection("owner_allowlist").doc(friendEmail).delete());
+  await assertFails(primaryOwnerDb.collection("owner_allowlist").doc("itachigdx@gmail.com").delete());
+  await assertFails(primaryOwnerDb.collection("owner_allowlist").doc(OWNER_EMAIL).delete());
+  await assertSucceeds(coOwnerDb.collection("owner_allowlist").doc(friendEmail).delete());
+});
+

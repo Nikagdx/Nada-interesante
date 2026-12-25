@@ -83,6 +83,7 @@
       "type": "object",
       "properties": {
         "userId": { "type": "string" },
+        "email": { "type": "string" },
         "displayName": { "type": "string" },
         "avatarUri": { "type": "string" },
         "level": { "type": "integer" },
@@ -184,6 +185,18 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["itemId", "coinPrice", "diamondPrice", "updatedAt"]
+    },
+    "OwnerAllowlist": {
+      "title": "OwnerAllowlist",
+      "description": "Authorized Owner emails protected against removal.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "addedBy": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "addedBy", "active", "createdAt"]
     }
   },
   "firestore": {
@@ -218,6 +231,10 @@
     "/shop_overrides/{itemId}": {
       "schema": { "$ref": "#/entities/ShopPriceOverride" },
       "description": "Dynamic shop price overrides managed by verified Owner."
+    },
+    "/owner_allowlist/{emailKey}": {
+      "schema": { "$ref": "#/entities/OwnerAllowlist" },
+      "description": "Authorized Owner emails chosen by verified Owners."
     }
   }
 }

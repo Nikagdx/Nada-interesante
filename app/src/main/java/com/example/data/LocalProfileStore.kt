@@ -14,6 +14,34 @@ class LocalProfileStore(context: Context) {
     fun loadProfile(profileKey: String, defaultName: String): PlayerProfile {
         val raw = prefs.getString("profile_$profileKey", null)
             ?: return PlayerProfile(userId = profileKey, displayName = defaultName)
+        return decodeProfile(profileKey, defaultName, raw)
+    }
+
+    fun saveProfile(profileKey: String, profile: PlayerProfile) {
+        prefs.edit().putString("profile_$profileKey", encodeProfile(profile).toString()).apply()
+    }
+
+    fun savePendingGuestMigration(guestProfile: PlayerProfile) {
+        prefs.edit()
+            .putBoolean(KEY_PENDING_GUEST_MIGRATION, true)
+            .putString(KEY_PENDING_GUEST_SNAPSHOT, encodeProfile(guestProfile).toString())
+            .apply()
+    }
+
+    fun consumePendingGuestMigration(): PlayerProfile? {
+        if (!prefs.getBoolean(KEY_PENDING_GUEST_MIGRATION, false)) return null
+        val snapshotRaw = prefs.getString(KEY_PENDING_GUEST_SNAPSHOT, null)
+            ?: prefs.getString("profile_$GUEST_PROFILE_KEY", null)
+        prefs.edit()
+            .remove(KEY_PENDING_GUEST_MIGRATION)
+            .remove(KEY_PENDING_GUEST_SNAPSHOT)
+            .remove("profile_$GUEST_PROFILE_KEY")
+            .remove("mail_$GUEST_PROFILE_KEY")
+            .apply()
+        return snapshotRaw?.let { decodeProfile(GUEST_PROFILE_KEY, "Invitado", it) }
+    }
+
+    private fun decodeProfile(profileKey: String, defaultName: String, raw: String): PlayerProfile {
         return try {
             val j = JSONObject(raw)
             PlayerProfile(
@@ -66,9 +94,9 @@ class LocalProfileStore(context: Context) {
         }
     }
 
-    fun saveProfile(profileKey: String, profile: PlayerProfile) {
+    private fun encodeProfile(profile: PlayerProfile): JSONObject {
         val s = profile.sanitized()
-        val j = JSONObject().apply {
+        return JSONObject().apply {
             put("displayName", s.displayName)
             put("avatarUri", s.avatarUri)
             put("level", s.level)
@@ -114,7 +142,6 @@ class LocalProfileStore(context: Context) {
             put("rankMonth", s.rankMonth)
             put("banned", s.banned)
         }
-        prefs.edit().putString("profile_$profileKey", j.toString()).apply()
     }
 
     fun loadMail(profileKey: String): List<MailMessageDoc> {
@@ -223,7 +250,10 @@ class LocalProfileStore(context: Context) {
     }
 
     companion object {
+        const val GUEST_PROFILE_KEY = "guest_local"
         private const val PREFS_NAME = "cyberclub_local_store_v2"
         private const val KEY_HUD_LAYOUT = "hud_controls_layout_v1"
+        private const val KEY_PENDING_GUEST_MIGRATION = "pending_guest_migration_v1"
+        private const val KEY_PENDING_GUEST_SNAPSHOT = "pending_guest_snapshot_v1"
     }
 }

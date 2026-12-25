@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Backpack
@@ -237,11 +238,32 @@ fun LobbyScreen(
 
                 if (isGuestMode) {
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = TacticalAmber.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, TacticalAmber)
+                        onClick = onConnectGoogle,
+                        enabled = !isBusy,
+                        shape = RoundedCornerShape(12.dp),
+                        color = CyberCyan.copy(alpha = 0.22f),
+                        border = BorderStroke(1.3.dp, CyberCyan),
+                        modifier = Modifier.height(48.dp).testTag("guest_panel_google_button")
                     ) {
-                        Text(stringResource(R.string.guest_badge), style = MaterialTheme.typography.labelSmall, color = TacticalAmber, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp))
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Login,
+                                contentDescription = "Vincular con Google",
+                                tint = CyberCyan,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                if (isBusy) "VINCULANDO..." else "VINCULAR GOOGLE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IceText,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
@@ -310,12 +332,12 @@ fun LobbyScreen(
                 }
 
                 IconButton(
-                    onClick = if (isGuestMode) onConnectGoogle else onSignOut,
+                    onClick = onSignOut,
                     modifier = Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(ArenaSurface.copy(alpha = 0.85f))
-                        .testTag(if (isGuestMode) "guest_panel_google_button" else "sign_out_button")
+                        .testTag("sign_out_button")
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = stringResource(R.string.cd_sign_out), tint = MutedIce)
                 }

@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Close
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
@@ -68,6 +72,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.example.data.OwnerAllowlistDoc
+import com.example.data.OwnerPolicy
 import com.example.data.PlayerBadge
 import com.example.data.PlayerProfile
 import com.example.game.BotDifficulty
@@ -96,6 +102,8 @@ fun ProfileScreen(
     profile: PlayerProfile,
     badges: List<PlayerBadge>,
     isOwnerSession: Boolean,
+    isGuestMode: Boolean = false,
+    isLinkingGoogle: Boolean = false,
     statusMessage: String?,
     onUpdateName: (String) -> Unit,
     onUpdateAvatarUri: (String) -> Unit,
@@ -105,6 +113,7 @@ fun ProfileScreen(
     onClaimCreatorReward: () -> Unit,
     onOpenOwnerPanel: () -> Unit,
     onOpenRanking: () -> Unit = {},
+    onConnectGoogle: () -> Unit = {},
     onAvatarError: (String) -> Unit = {},
     onBack: () -> Unit,
     onDismissMessage: () -> Unit
@@ -215,6 +224,51 @@ fun ProfileScreen(
                         trackColor = ArenaSurfaceElevated,
                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
                     )
+                    if (isGuestMode) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = CyberCyan.copy(alpha = 0.14f),
+                            border = BorderStroke(1.3.dp, CyberCyan),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    "CUENTA EN MODO INVITADO",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TacticalAmber,
+                                    fontWeight = FontWeight.Black
+                                )
+                                Text(
+                                    "Vincula tu cuenta Google para guardar tus monedas, diamantes, skins y jugar PvP online sin perder tu progreso.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = IceText
+                                )
+                                Button(
+                                    onClick = onConnectGoogle,
+                                    enabled = !isLinkingGoogle,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = CyberCyan,
+                                        contentColor = ObsidianBg
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("profile_link_google_button")
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.size(6.dp))
+                                    Text(
+                                        if (isLinkingGoogle) "VINCULANDO CON GOOGLE..." else "VINCULAR CUENTA CON GOOGLE",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+                        }
+                    }
                     // Competitive Rank Summary Card
                     Surface(
                         onClick = onOpenRanking,
@@ -361,11 +415,14 @@ private fun MiniStat(
  * managing events, overriding shop prices, boosting pass levels, assigning badges,
  * and moderating user accounts.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OwnerPanelScreen(
     profile: PlayerProfile,
     badges: List<PlayerBadge>,
     users: List<PlayerProfile>,
+    allowlistedOwners: List<OwnerAllowlistDoc>,
+    isProtectedOwnerSession: Boolean,
     statusMessage: String?,
     onRefreshUsers: () -> Unit,
     onGiftCurrency: (targetUid: String, coins: Long, diamonds: Long) -> Unit,
@@ -375,6 +432,9 @@ fun OwnerPanelScreen(
     onOverridePrice: (itemId: String, coins: Int, diamonds: Int) -> Unit,
     onBoostPass: (targetUid: String, tier: Int) -> Unit,
     onToggleBadge: (targetUid: String, badge: PlayerBadge) -> Unit,
+    onGrantOwnerByUid: (targetUid: String) -> Unit,
+    onAddOwnerEmail: (email: String) -> Unit,
+    onRemoveOwnerEmail: (email: String) -> Unit,
     onToggleBan: (targetUid: String) -> Unit,
     onBack: () -> Unit,
     onDismissMessage: () -> Unit
@@ -393,6 +453,8 @@ fun OwnerPanelScreen(
     var diamondAmt by remember { mutableStateOf("250") }
     var skinIdInput by remember { mutableStateOf("senpai_dark") }
     var passTierInput by remember { mutableStateOf("10") }
+    var ownerEmailInput by remember { mutableStateOf("") }
+    var ownerUidInput by remember { mutableStateOf("") }
 
     var codeText by remember { mutableStateOf("OWNER2026") }
     var maxUsesText by remember { mutableStateOf("100") }
@@ -507,24 +569,200 @@ fun OwnerPanelScreen(
                 }
                 else -> {
                     val displayed = if (users.isEmpty()) listOf(profile) else users
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val combinedEmails = (OwnerPolicy.PROTECTED_OWNER_EMAILS.toList() +
+                        allowlistedOwners.filter { it.active }.map { OwnerPolicy.normalizeEmail(it.email) })
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item(key = "owner_grant_controls") {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = ArenaSurface.copy(alpha = 0.94f),
+                                border = BorderStroke(1.dp, TacticalAmber.copy(alpha = 0.7f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Shield, contentDescription = null, tint = TacticalAmber, modifier = Modifier.size(18.dp))
+                                        Text(
+                                            "OTORGAR OWNER PROTEGIDO (NO SE PUEDE QUITAR)",
+                                            color = TacticalAmber,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        combinedEmails.forEach { email ->
+                                            val permanent = email in OwnerPolicy.PROTECTED_OWNER_EMAILS
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (permanent) TacticalAmber.copy(alpha = 0.16f) else ArenaSurfaceElevated,
+                                                border = BorderStroke(1.dp, if (permanent) TacticalAmber else CyberCyan.copy(alpha = 0.7f))
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Rounded.Lock,
+                                                        contentDescription = null,
+                                                        tint = if (permanent) TacticalAmber else CyberCyan,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Text(
+                                                        if (permanent) "$email • PROTEGIDO" else email,
+                                                        color = IceText,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold
+                                                    )
+                                                    if (!permanent && isProtectedOwnerSession) {
+                                                        OutlinedButton(
+                                                            onClick = { onRemoveOwnerEmail(email) },
+                                                            border = BorderStroke(1.dp, CriticalRed.copy(alpha = 0.6f)),
+                                                            modifier = Modifier.height(48.dp)
+                                                        ) {
+                                                            Text("QUITAR", color = CriticalRed, style = MaterialTheme.typography.labelSmall)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        OutlinedTextField(
+                                            value = ownerEmailInput,
+                                            onValueChange = { ownerEmailInput = it },
+                                            label = { Text("Correo Google para dar Owner") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1.4f)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                val typed = ownerEmailInput.trim()
+                                                if (typed.isNotBlank()) {
+                                                    onAddOwnerEmail(typed)
+                                                    ownerEmailInput = ""
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber, contentColor = ObsidianBg),
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("owner_grant_email_button")
+                                        ) {
+                                            Text("DAR OWNER (CORREO)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                        }
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        OutlinedTextField(
+                                            value = ownerUidInput,
+                                            onValueChange = { ownerUidInput = it },
+                                            label = { Text("UID de usuario para dar Owner") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1.4f)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                val typed = ownerUidInput.trim()
+                                                if (typed.isNotBlank()) {
+                                                    onGrantOwnerByUid(typed)
+                                                    ownerUidInput = ""
+                                                }
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = CyberCyan, contentColor = ObsidianBg),
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("owner_grant_uid_button")
+                                        ) {
+                                            Text("DAR OWNER (UID)", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         items(displayed, key = { it.userId }) { u ->
-                            Surface(shape = RoundedCornerShape(12.dp), color = ArenaSurface.copy(alpha = 0.92f), border = BorderStroke(1.dp, if (u.banned) CriticalRed else ArenaOutline), modifier = Modifier.fillMaxWidth()) {
-                                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Column(modifier = Modifier.weight(1f)) {
+                            val isOwnerAccount = OwnerPolicy.isProtectedOwnerAccount(u.email, u.badges)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = ArenaSurface.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, when {
+                                    u.banned -> CriticalRed
+                                    isOwnerAccount -> TacticalAmber
+                                    else -> ArenaOutline
+                                }),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text("${u.displayName} • NV.${u.level}", color = IceText, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black)
+                                        if (u.email.isNotBlank()) {
+                                            Text(u.email, color = CyberCyan, style = MaterialTheme.typography.labelSmall)
+                                        }
                                         Text("ID: ${u.userId} • ${u.coins}🪙 ${u.diamonds}💎", color = MutedIce, style = MaterialTheme.typography.labelSmall)
                                         BadgeRow(u.badges.mapNotNull { PlayerBadge.fromRaw(it) })
                                     }
-                                    OutlinedButton(onClick = { onToggleBadge(u.userId, PlayerBadge.CREADOR) }, modifier = Modifier.height(48.dp)) {
-                                        Text("CREADOR", color = VoidPurple, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
-                                    }
-                                    OutlinedButton(onClick = { onToggleBadge(u.userId, PlayerBadge.VERIFICADO) }, modifier = Modifier.height(48.dp)) {
-                                        Text("VERIF.", color = CyberCyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
-                                    }
-                                    if (u.userId != profile.userId) {
-                                        OutlinedButton(onClick = { onToggleBan(u.userId) }, border = BorderStroke(1.dp, if (u.banned) ShieldMint else CriticalRed), modifier = Modifier.height(48.dp)) {
-                                            Text(if (u.banned) "UNBAN" else "BAN", color = if (u.banned) ShieldMint else CriticalRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (isOwnerAccount) {
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = TacticalAmber.copy(alpha = 0.16f),
+                                                border = BorderStroke(1.dp, TacticalAmber)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = TacticalAmber, modifier = Modifier.size(14.dp))
+                                                    Text("OWNER PROTEGIDO", color = TacticalAmber, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                                }
+                                            }
+                                        } else {
+                                            Button(
+                                                onClick = { onGrantOwnerByUid(u.userId) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = TacticalAmber, contentColor = ObsidianBg),
+                                                modifier = Modifier
+                                                    .height(48.dp)
+                                                    .testTag("grant_owner_${u.userId}")
+                                            ) {
+                                                Text("DAR OWNER", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                            }
+                                        }
+                                        OutlinedButton(onClick = { onToggleBadge(u.userId, PlayerBadge.CREADOR) }, modifier = Modifier.height(48.dp)) {
+                                            Text("CREADOR", color = VoidPurple, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                        }
+                                        OutlinedButton(onClick = { onToggleBadge(u.userId, PlayerBadge.VERIFICADO) }, modifier = Modifier.height(48.dp)) {
+                                            Text("VERIF.", color = CyberCyan, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                        }
+                                        if (u.userId != profile.userId && !isOwnerAccount) {
+                                            OutlinedButton(onClick = { onToggleBan(u.userId) }, border = BorderStroke(1.dp, if (u.banned) ShieldMint else CriticalRed), modifier = Modifier.height(48.dp)) {
+                                                Text(if (u.banned) "UNBAN" else "BAN", color = if (u.banned) ShieldMint else CriticalRed, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                                            }
                                         }
                                     }
                                 }
