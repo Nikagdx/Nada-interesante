@@ -47,5 +47,4 @@
     <string name="guest_badge">INVITADO • LOCAL</string>
     <string name="guest_mode_online_hint">Conecta Google para jugar PvP online y guardar tu progreso en la nube.</string>
     <string name="guest_sign_in_cta">Conectar Google</string>
-    <string name="default_web_client_id">872784324534-fmsm5fk067faoua9csde064iif1qufae.apps.googleusercontent.com</string>
 </resources>

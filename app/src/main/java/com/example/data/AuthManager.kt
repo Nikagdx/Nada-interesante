@@ -9,7 +9,6 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -57,11 +56,7 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        "872784324534-fmsm5fk067faoua9csde064iif1qufae.apps.googleusercontent.com"
-    }
+    val clientId = resolveWebClientId(context)
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
@@ -104,11 +99,7 @@ fun onGoogleSignInClicked(
         onAuthError("Unable to launch Google Sign-In without an Activity context.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        "872784324534-fmsm5fk067faoua9csde064iif1qufae.apps.googleusercontent.com"
-    }
+    val clientId = resolveWebClientId(context)
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
@@ -155,5 +146,17 @@ fun signOutUser(
                 onSignOutComplete()
             }
         }
+    }
+}
+
+private const val FALLBACK_WEB_CLIENT_ID =
+    "872784324534-fmsm5fk067faoua9csde064iif1qufae.apps.googleusercontent.com"
+
+private fun resolveWebClientId(context: Context): String {
+    val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    return if (resId != 0) {
+        runCatching { context.getString(resId) }.getOrDefault(FALLBACK_WEB_CLIENT_ID)
+    } else {
+        FALLBACK_WEB_CLIENT_ID
     }
 }
